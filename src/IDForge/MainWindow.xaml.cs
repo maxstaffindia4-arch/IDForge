@@ -2595,6 +2595,9 @@ public partial class MainWindow : Window
     private string? PickOpenBackupPath()
     {
         if (PickBackupOpenPath != null) return PickBackupOpenPath();
+        // Automation hook: skip the common file dialog when a path is injected.
+        var envPath = Environment.GetEnvironmentVariable("IDFORGE_RESTORE_FILE");
+        if (!string.IsNullOrEmpty(envPath)) return envPath;
         var dlg = new OpenFileDialog
         {
             Title = "Restore IDForge backup",

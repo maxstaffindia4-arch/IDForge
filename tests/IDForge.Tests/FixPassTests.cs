@@ -379,8 +379,10 @@ public class FixPassTests
             Assert.True(App.HasUnreportedCrash(crash, clean));            // crash, no stamp
             File.WriteAllText(clean, DateTime.UtcNow.ToString("O"));
             Assert.False(App.HasUnreportedCrash(crash, clean));           // clean exit after
+            // Backdate the stamp — HasUnreportedCrash compares file mtimes,
+            // so this is deterministic regardless of timestamp granularity.
+            File.SetLastWriteTimeUtc(clean, DateTime.UtcNow.AddMinutes(-1));
             File.AppendAllText(crash, "boom2");
-            Thread.Sleep(20);                                             // ensure newer mtime
             Assert.True(App.HasUnreportedCrash(crash, clean));            // crashed again
         }
         finally { Directory.Delete(dir, true); }
