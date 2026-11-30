@@ -155,6 +155,12 @@ public partial class MainWindow : Window
     private string BatchDisplayName =>
         string.IsNullOrWhiteSpace(_batchSessionName) ? "Batch" : FormatBatchName(_batchSessionName);
 
+    /// <summary>Batch name shown in the Review window header.</summary>
+    internal string BatchDisplayNameForReview => BatchDisplayName;
+
+    /// <summary>Refreshes row thumbnails/previews — callable from ReviewWindow.</summary>
+    internal void RefreshBatchThumbsPublic() => RefreshBatchThumbs();
+
     /// <summary>Test seam: attaches the same per-row change hooks the add paths use.</summary>
     internal void WatchBatchRow(BatchRow row) => HookRow(row);
 
@@ -3653,23 +3659,24 @@ public partial class MainWindow : Window
     /// up front (override 5). Each row still commits in its own DB transaction —
     /// a failure marks that row Failed and the rest continue.
     /// </summary>
-    internal async Task IssueApprovedRowsAsync()
+    internal async Task IssueApprovedRowsAsync(Window? dialogOwner = null)
     {
         var targets = IssueBatchTargets();
         if (targets.Count == 0 || _batchIssuing) return;
+        var dlgOwner = dialogOwner ?? this;
         var list = string.Join("\n", targets.Take(8).Select(r =>
             $"• {(string.IsNullOrWhiteSpace(r.Name) ? r.Uid : $"{r.Name} ({r.Uid})")}"))
             + (targets.Count > 8 ? $"\n… and {targets.Count - 8} more" : "");
-        var confirmed = BatchIssueConfirmOverride?.Invoke(this, "Issue batch",
+        var confirmed = BatchIssueConfirmOverride?.Invoke(dlgOwner, "Issue batch",
             $"Issue {targets.Count} card{(targets.Count == 1 ? "" : "s")} at once?",
             $"Approved rows will be issued:\n{list}\n\nRows that fail stay in the batch as Failed.",
             "Issue batch")
-            ?? IDForge.Dialogs.AppDialog.Confirm(this, "Issue batch",
+            ?? IDForge.Dialogs.AppDialog.Confirm(dlgOwner, "Issue batch",
                 $"Issue {targets.Count} card{(targets.Count == 1 ? "" : "s")} at once?",
                 $"Approved rows will be issued:\n{list}\n\nRows that fail stay in the batch as Failed.",
                 "Issue batch");
         if (!confirmed) return;
-        if (!EnsureIssueOutputFolder(this)) return;
+        if (!EnsureIssueOutputFolder(dlgOwner)) return;
 
         _batchIssuing = true;
         UpdateIssueBatchButton();
@@ -3731,11 +3738,11 @@ public partial class MainWindow : Window
             return;
         }
         if (failures.Count == 0)
-            IDForge.Dialogs.AppDialog.Info(this, "Batch issued",
+            IDForge.Dialogs.AppDialog.Info(dlgOwner, "Batch issued",
                 $"Issued {issued} card{(issued == 1 ? "" : "s")}.",
                 "All approved rows were issued.");
         else
-            IDForge.Dialogs.AppDialog.Info(this, "Batch issued",
+            IDForge.Dialogs.AppDialog.Info(dlgOwner, "Batch issued",
                 $"Issued {issued} of {targets.Count} card{(targets.Count == 1 ? "" : "s")}.",
                 string.Join("\n", failures.Take(10)) +
                 (failures.Count > 10 ? $"\n… and {failures.Count - 10} more" : ""));

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using IDForge.Core;
@@ -31,7 +32,7 @@ public sealed class BatchRow : INotifyPropertyChanged
     private double _zoom = 1, _offsetX, _offsetY;
     private double _autoScale = 1, _autoOffsetX, _autoOffsetY;
 
-    public string Uid { get => _uid; set { Set(ref _uid, value); OnPropertyChanged(nameof(DisplayText)); OnPropertyChanged(nameof(ReviewLabel)); OnPropertyChanged(nameof(UidEmpty)); OnPropertyChanged(nameof(UidCounterText)); OnPropertyChanged(nameof(UidInvalid)); OnPropertyChanged(nameof(UidInvalidBrush)); OnPropertyChanged(nameof(MessageIsError)); OnPropertyChanged(nameof(MessageBrush)); } }
+    public string Uid { get => _uid; set { Set(ref _uid, value); OnPropertyChanged(nameof(DisplayText)); OnPropertyChanged(nameof(ReviewLabel)); OnPropertyChanged(nameof(UidEmpty)); OnPropertyChanged(nameof(UidCounterText)); OnPropertyChanged(nameof(UidInvalid)); OnPropertyChanged(nameof(UidInvalidBrush)); OnPropertyChanged(nameof(MessageIsError)); OnPropertyChanged(nameof(MessageBrush)); NotifyReviewProps(); } }
     public string Name { get => _name; set { Set(ref _name, value); OnPropertyChanged(nameof(DisplayText)); OnPropertyChanged(nameof(ReviewLabel)); OnPropertyChanged(nameof(NameEmpty)); } }
     /// <summary>Placeholder visibility for the grid inputs (I-B).</summary>
     public bool NameEmpty => string.IsNullOrWhiteSpace(_name);
@@ -81,7 +82,7 @@ public sealed class BatchRow : INotifyPropertyChanged
         _ => ""
     };
     public string? CutoutPath { get => _cutoutPath; set => Set(ref _cutoutPath, value); }
-    public bool Approved { get => _approved; set => Set(ref _approved, value); }
+    public bool Approved { get => _approved; set { Set(ref _approved, value); NotifyReviewProps(); } }
     public int AttemptCount { get => _attemptCount; set => Set(ref _attemptCount, value); }
     public long? CardIssueId { get => _cardIssueId; set => Set(ref _cardIssueId, value); }
     public string BgMode { get => _bgMode; set => Set(ref _bgMode, value); }
@@ -93,8 +94,8 @@ public sealed class BatchRow : INotifyPropertyChanged
     public double AutoOffsetY { get => _autoOffsetY; set => Set(ref _autoOffsetY, value); }
 
     /// <summary>Draft | NeedsPhoto | Processing | NeedsReview | Approved | Issued | Failed | Skipped</summary>
-    public string Status { get => _status; set { Set(ref _status, value); OnPropertyChanged(nameof(StatusText)); OnPropertyChanged(nameof(StatusIcon)); OnPropertyChanged(nameof(DisplayText)); OnPropertyChanged(nameof(ThumbOpacity)); OnPropertyChanged(nameof(PhotoPlaceholderKind)); OnPropertyChanged(nameof(StatusPillLabel)); OnPropertyChanged(nameof(StatusPillIcon)); OnPropertyChanged(nameof(StatusPillSpinning)); OnPropertyChanged(nameof(StatusPillBg)); OnPropertyChanged(nameof(StatusPillFg)); OnPropertyChanged(nameof(StatusPillBorder)); OnPropertyChanged(nameof(MessageIsError)); OnPropertyChanged(nameof(MessageBrush)); OnPropertyChanged(nameof(PhotoActionsEnabled)); OnPropertyChanged(nameof(ShowPhotoStatusNote)); OnPropertyChanged(nameof(PhotoStatusNote)); } }
-    public string Error { get => _error; set { Set(ref _error, value); OnPropertyChanged(nameof(StatusText)); OnPropertyChanged(nameof(DisplayText)); OnPropertyChanged(nameof(MessageIsError)); OnPropertyChanged(nameof(MessageBrush)); } }
+    public string Status { get => _status; set { Set(ref _status, value); OnPropertyChanged(nameof(StatusText)); OnPropertyChanged(nameof(StatusIcon)); OnPropertyChanged(nameof(DisplayText)); OnPropertyChanged(nameof(ThumbOpacity)); OnPropertyChanged(nameof(PhotoPlaceholderKind)); OnPropertyChanged(nameof(StatusPillLabel)); OnPropertyChanged(nameof(StatusPillIcon)); OnPropertyChanged(nameof(StatusPillSpinning)); OnPropertyChanged(nameof(StatusPillBg)); OnPropertyChanged(nameof(StatusPillFg)); OnPropertyChanged(nameof(StatusPillBorder)); OnPropertyChanged(nameof(MessageIsError)); OnPropertyChanged(nameof(MessageBrush)); OnPropertyChanged(nameof(PhotoActionsEnabled)); OnPropertyChanged(nameof(ShowPhotoStatusNote)); OnPropertyChanged(nameof(PhotoStatusNote)); NotifyReviewProps(); } }
+    public string Error { get => _error; set { Set(ref _error, value); OnPropertyChanged(nameof(StatusText)); OnPropertyChanged(nameof(DisplayText)); OnPropertyChanged(nameof(MessageIsError)); OnPropertyChanged(nameof(MessageBrush)); NotifyReviewProps(); } }
 
     /// <summary>Status column text: state plus failure reason.</summary>
     public string StatusText => Status switch
@@ -116,10 +117,10 @@ public sealed class BatchRow : INotifyPropertyChanged
     };
 
     /// <summary>1-based position in the batch grid (set by the view).</summary>
-    public int RowNumber { get => _rowNumber; set => Set(ref _rowNumber, value); }
+    public int RowNumber { get => _rowNumber; set { Set(ref _rowNumber, value); OnPropertyChanged(nameof(RowNumberLabel)); } }
 
     /// <summary>"New card" or "Re-issue" (UID already exists in Records).</summary>
-    public string CardType { get => _cardType; set { Set(ref _cardType, value); OnPropertyChanged(nameof(CardTypePillIcon)); OnPropertyChanged(nameof(CardTypePillBg)); OnPropertyChanged(nameof(CardTypePillFg)); OnPropertyChanged(nameof(CardTypeIsReissue)); } }
+    public string CardType { get => _cardType; set { Set(ref _cardType, value); OnPropertyChanged(nameof(CardTypePillIcon)); OnPropertyChanged(nameof(CardTypePillBg)); OnPropertyChanged(nameof(CardTypePillFg)); OnPropertyChanged(nameof(CardTypeIsReissue)); NotifyReviewProps(); } }
 
     /// <summary>"Replaces card issued dd/MM/yyyy" for re-issue rows.</summary>
     public string ReplacesText { get => _replacesText; set => Set(ref _replacesText, value); }
@@ -226,6 +227,98 @@ public sealed class BatchRow : INotifyPropertyChanged
     };
     public Brush StatusPillBorder => Status is "Draft" or "Skipped" ? PillBorder : Brushes.Transparent;
 
+    // ---- Review-window row state (REVIEW_VISUAL_PARITY_PLAN §8) ----
+
+    /// <summary>Review state used by the Review list pill, banner and filters.</summary>
+    public string ReviewState
+    {
+        get
+        {
+            if (Status == "Issued") return "Issued";
+            if (Status == "Skipped") return "Skipped";
+            if (Status == "Processing") return "Processing";
+            if (Approved) return "Approved";
+            if (Status is "Failed" or "NeedsPhoto") return "NeedsAttention";
+            if (CardType == "Re-issue") return "Reissue";
+            if (Status == "NeedsReview") return UidInvalid ? "NeedsAttention" : "ReadyToReview";
+            return "Draft";
+        }
+    }
+
+    public string ReviewPillLabel => ReviewState switch
+    {
+        "Issued" => "Issued",
+        "Skipped" => "Skipped",
+        "Processing" => "Processing",
+        "Approved" => "Approved",
+        "Reissue" => "Re-issue",
+        "NeedsAttention" => "Needs attention",
+        "ReadyToReview" => "Ready to review",
+        _ => "Draft"
+    };
+    public string ReviewPillIcon => ReviewState switch
+    {
+        "Issued" => "\uF00C",
+        "Skipped" => "\uF056",
+        "Processing" => "\uF110",
+        "Approved" => "\uF00C",
+        "Reissue" => "\uF2F1",
+        "NeedsAttention" => "\uF06A",
+        "ReadyToReview" => "\uF06E",
+        _ => "\uF111"
+    };
+    public bool ReviewPillSpinning => ReviewState == "Processing";
+    public Brush ReviewPillBg => ReviewState switch
+    {
+        "Issued" => PillWhite,
+        "Skipped" => PillSecondary,
+        "Processing" => PillWarningTint,
+        "Approved" => PillSuccessTint,
+        "Reissue" => PillWarningTint,
+        "NeedsAttention" => PillErrorTint,
+        "ReadyToReview" => PillPrimaryTint,
+        _ => PillSecondary
+    };
+    public Brush ReviewPillFg => ReviewState switch
+    {
+        "Issued" => PillSuccess,
+        "Skipped" => PillMuted,
+        "Processing" => PillWarning,
+        "Approved" => PillSuccess,
+        "Reissue" => PillWarning,
+        "NeedsAttention" => PillError,
+        "ReadyToReview" => PillPrimaryHover,
+        _ => PillMuted
+    };
+    public Brush ReviewPillBorder => ReviewState is "Issued" or "Draft" or "Skipped"
+        ? (ReviewState == "Issued" ? PillSuccess : PillBorder)
+        : Brushes.Transparent;
+    public Thickness ReviewPillBorderThickness => ReviewState is "Issued" or "Draft" or "Skipped" ? new Thickness(1) : new Thickness(0);
+
+    /// <summary>"#n" right-aligned row number in the Review list.</summary>
+    public string RowNumberLabel => $"#{RowNumber}";
+    /// <summary>Employee ID shown in mono under the name.</summary>
+    public string EmployeeIdLabel => Uid;
+    /// <summary>First error line under the pill (empty when none).</summary>
+    public string ReviewErrorText => !string.IsNullOrEmpty(Error) ? Error
+        : UidInvalid ? "Employee ID must be 4-15 digits" : "";
+    public bool ReviewHasError => ReviewErrorText.Length > 0;
+
+    /// <summary>Notify all review-presentation props when state inputs change.</summary>
+    private void NotifyReviewProps()
+    {
+        OnPropertyChanged(nameof(ReviewState));
+        OnPropertyChanged(nameof(ReviewPillLabel));
+        OnPropertyChanged(nameof(ReviewPillIcon));
+        OnPropertyChanged(nameof(ReviewPillSpinning));
+        OnPropertyChanged(nameof(ReviewPillBg));
+        OnPropertyChanged(nameof(ReviewPillFg));
+        OnPropertyChanged(nameof(ReviewPillBorder));
+        OnPropertyChanged(nameof(ReviewPillBorderThickness));
+        OnPropertyChanged(nameof(ReviewErrorText));
+        OnPropertyChanged(nameof(ReviewHasError));
+    }
+
     /// <summary>Card-type pill (§2.7): "New card" accent, "Re-issue" warning + rotate icon.</summary>
     public string CardTypePillIcon => CardType == "Re-issue" ? "\uF2F1" : "\uF067";
     public Brush CardTypePillBg => CardType == "Re-issue" ? PillWarningTint : PillAccent;
@@ -261,6 +354,7 @@ public sealed class BatchRow : INotifyPropertyChanged
     private static readonly SolidColorBrush PillBorder = Frozen(0xFF, 0xE5, 0xE7, 0xEB);
     private static readonly SolidColorBrush PillAccent = Frozen(0xFF, 0xE0, 0xF2, 0xFE);
     private static readonly SolidColorBrush PillAccentText = Frozen(0xFF, 0x1E, 0x3A, 0x8A);
+    private static readonly SolidColorBrush PillWhite = Frozen(0xFF, 0xFF, 0xFF, 0xFF);
     private static SolidColorBrush Frozen(byte a, byte r, byte g, byte b)
     {
         var brush = new SolidColorBrush(Color.FromArgb(a, r, g, b));

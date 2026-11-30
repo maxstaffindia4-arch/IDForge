@@ -3,116 +3,575 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:core="clr-namespace:IDForge.Core;assembly=IDForge.Core"
         xmlns:controls="clr-namespace:IDForge.Controls"
-        Title="Batch Review" MinWidth="860" MinHeight="620" FontFamily="{StaticResource AppFontFamily}"
-        Icon="pack://application:,,,/IDForge;component/app.ico"
-        WindowStartupLocation="CenterOwner">
+        xmlns:local="clr-namespace:IDForge"
+        Title="IDForge — Review" Width="1280" Height="800"
+        MinWidth="860" MinHeight="620"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource SecondaryBrush}"
+        FontFamily="{StaticResource AppFontFamily}" FontSize="13"
+        Icon="pack://application:,,,/IDForge;component/app.ico">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <local:InvertBoolToVisConverter x:Key="InvertBoolToVis"/>
+
+        <!-- Field label (plan §11 token name) -->
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+
+        <!-- Link-style button for Unapprove / inline actions -->
+        <Style x:Key="TextButton" TargetType="Button">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource PrimaryBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="4" Padding="8,3"
+                                Background="Transparent">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background"
+                                        Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Header Issue batch button: primary when unlocked, locked style when not -->
+        <Style x:Key="BatchIssueButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource WhiteBrush}"/>
+            <Setter Property="Background" Value="{StaticResource PrimaryBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="6" Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource PrimaryHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource SecondaryBrush}"/>
+                                <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderThickness" Value="1"/>
+                                <Setter Property="Cursor" Value="No"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Details / History tab buttons -->
+        <Style x:Key="TabButton" TargetType="Button">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0,0,0,2"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Batch list row: thumbnail, name, #n, Employee ID, status pill, error -->
+        <DataTemplate x:Key="ReviewRowTemplate">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Thumbnail 36x44; dashed placeholder when no photo -->
+                <Grid Grid.Column="0" Width="36" Height="44" Margin="0,0,10,0">
+                    <Border CornerRadius="4" Background="{StaticResource PanelBrush}" ClipToBounds="True">
+                        <Image Source="{Binding Thumb}" Stretch="UniformToFill"
+                               Opacity="{Binding ThumbOpacity}"/>
+                    </Border>
+                    <Rectangle RadiusX="4" RadiusY="4" StrokeThickness="1"
+                               Stroke="{StaticResource BorderBrush}" StrokeDashArray="3 2"
+                               Visibility="{Binding ShowThumb, Converter={StaticResource InvertBoolToVis}}"/>
+                    <TextBlock Text="&#xf007;" FontFamily="{StaticResource IconFont}" FontSize="11"
+                               Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Visibility="{Binding ShowThumb, Converter={StaticResource InvertBoolToVis}}"/>
+                </Grid>
+
+                <StackPanel Grid.Column="1">
+                    <Grid>
+                        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding RowNumberLabel}" FontSize="10" HorizontalAlignment="Right"
+                                   Foreground="{StaticResource MutedBrush}"/>
+                    </Grid>
+                    <TextBlock Text="{Binding EmployeeIdLabel}" FontFamily="{StaticResource MonoFontFamily}"
+                               FontSize="11" Foreground="{StaticResource SecondaryTextBrush}"/>
+
+                    <Border Margin="0,4,0,0" HorizontalAlignment="Left" CornerRadius="10"
+                            Padding="7,1" Background="{Binding ReviewPillBg}"
+                            BorderBrush="{Binding ReviewPillBorder}"
+                            BorderThickness="{Binding ReviewPillBorderThickness}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding ReviewPillIcon}" FontFamily="{StaticResource IconFont}"
+                                       FontSize="9" Margin="0,0,4,0" Foreground="{Binding ReviewPillFg}"
+                                       Visibility="{Binding ReviewPillSpinning, Converter={StaticResource BoolToVis}}"/>
+                            <TextBlock Text="{Binding ReviewPillLabel}" FontSize="10" FontWeight="Medium"
+                                       Foreground="{Binding ReviewPillFg}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="{Binding ReviewErrorText}" FontSize="10" Margin="0,2,0,0"
+                               Foreground="{StaticResource ErrorBrush}"
+                               TextWrapping="Wrap"
+                               Visibility="{Binding ReviewHasError, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <!-- Batch list row container: accent selection, rounded hover -->
+        <Style x:Key="ReviewRowContainer" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" CornerRadius="6" BorderThickness="1"
+                                BorderBrush="Transparent" Background="Transparent" Padding="8">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource BackgroundBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#663B82F6"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="230"/>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="400"/>
-        </Grid.ColumnDefinitions>
 
-        <!-- Left: row list + filter -->
-        <DockPanel Grid.Row="0" Grid.Column="0" Margin="6">
-            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
-                <ComboBox x:Name="CmbFilter" Width="130" SelectionChanged="Filter_Changed">
-                    <ComboBoxItem Content="All" IsSelected="True"/>
-                    <ComboBoxItem Content="Needs review"/>
-                    <ComboBoxItem Content="Failed"/>
-                    <ComboBoxItem Content="Issued"/>
-                    <ComboBoxItem Content="Skipped"/>
-                </ComboBox>
-            </StackPanel>
-            <ListBox x:Name="LstRows" MouseDoubleClick="Row_DoubleClick"
-                     SelectionChanged="Row_Selected">
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
+        <!-- ===================== HEADER ===================== -->
+        <Border Grid.Row="0" Padding="20,12"
+                Background="{StaticResource BackgroundBrush}"
+                BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*" MinWidth="260"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock Text="Batch" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
+                    <TextBlock x:Name="TxtBatchName" FontSize="15" FontWeight="SemiBold"/>
+                </StackPanel>
+
+                <Border Grid.Column="1" Width="1" Height="36" Margin="16,0"
+                        Background="{StaticResource BorderBrush}"/>
+
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtProgressHead" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="TxtProgressRest" FontSize="12" Foreground="{StaticResource MutedBrush}"/>
+                    <Border Margin="0,6,0,0" Height="6" CornerRadius="3" ClipToBounds="True"
+                            Background="{StaticResource SecondaryBrush}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition x:Name="SegApproved"   Width="0*"/>
+                                <ColumnDefinition x:Name="SegReady"      Width="0*"/>
+                                <ColumnDefinition x:Name="SegAttention"  Width="0*"/>
+                                <ColumnDefinition x:Name="SegProcessing" Width="0*"/>
+                                <ColumnDefinition x:Name="SegDraft"      Width="0*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Background="{StaticResource SuccessBrush}"/>
+                            <Border Grid.Column="1" Background="{StaticResource PrimaryBrush}"/>
+                            <Border Grid.Column="2" Background="{StaticResource ErrorBrush}"/>
+                            <Border Grid.Column="3" Background="{StaticResource WarningBrush}"/>
+                            <Border Grid.Column="4" Background="{StaticResource BorderBrush}"/>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtLock" Margin="0,0,12,0" FontSize="11"
+                               Foreground="{StaticResource MutedBrush}"
+                               VerticalAlignment="Center"
+                               Visibility="Collapsed"/>
+                    <Button x:Name="BtnIssueBatch" Height="36" Padding="16,0"
+                            Style="{StaticResource BatchIssueButton}"
+                            Click="IssueBatch_Click"
+                            ToolTip="Ctrl+Shift+I">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding StatusIcon}" FontSize="12" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding ReviewLabel}" Margin="6,0,0,0"
-                                       TextTrimming="CharacterEllipsis"
-                                       ToolTip="{Binding ReviewLabel}"/>
-                            <TextBlock Text="{Binding Status}" FontSize="10" Margin="8,0,0,0"
-                                       VerticalAlignment="Center"
-                                       Foreground="{StaticResource MutedBrush}"/>
+                            <TextBlock x:Name="TxtIssueBatchLabel" Text="Issue batch (0)"
+                                       FontWeight="SemiBold" FontSize="13"/>
+                            <TextBlock Text="Ctrl+Shift+I" FontSize="11" Margin="6,0,0,0" Opacity="0.8"/>
                         </StackPanel>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-        </DockPanel>
-
-        <!-- Center: full card preview -->
-        <Border Grid.Row="0" Grid.Column="1" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Margin="6">
-            <Grid ClipToBounds="True">
-                <Image x:Name="ImgPreview" Stretch="Uniform"
-                       RenderOptions.BitmapScalingMode="HighQuality"/>
-                <TextBlock x:Name="TxtPreviewHint" Text="No card to preview"
-                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                           Foreground="{StaticResource MutedBrush}" IsHitTestVisible="False"/>
+                    </Button>
+                </StackPanel>
             </Grid>
         </Border>
 
-        <!-- Right: fields + photo panel -->
-        <ScrollViewer Grid.Row="0" Grid.Column="2" VerticalScrollBarVisibility="Auto" Margin="6">
-            <StackPanel>
-                <TextBlock Text="Full name" FontWeight="SemiBold"/>
-                <TextBox x:Name="TxtName" TextChanged="Field_Changed" MaxLength="40"/>
-                <TextBlock x:Name="ErrName" Foreground="{StaticResource ErrorBrush}" FontSize="11" TextWrapping="Wrap"/>
+        <!-- ===================== BODY ===================== -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="ColList"    Width="272"/>
+                <ColumnDefinition Width="*" MinWidth="300"/>
+                <ColumnDefinition x:Name="ColDetails" Width="340"/>
+            </Grid.ColumnDefinitions>
 
-                <TextBlock Text="Blood group" FontWeight="SemiBold" Margin="0,8,0,0"/>
-                <ComboBox x:Name="CmbBlood" SelectionChanged="Field_Changed"
-                          ItemsSource="{Binding Source={x:Static core:Config.BloodGroups}}"/>
+            <!-- LEFT: batch list -->
+            <Border Grid.Column="0" Background="{StaticResource PanelLightBrush}"
+                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Margin="12,12,12,0">
+                        <!-- Search -->
+                        <Grid Height="32">
+                            <Border CornerRadius="4" BorderThickness="1"
+                                    BorderBrush="{StaticResource InputBrush}"
+                                    Background="{StaticResource BackgroundBrush}"/>
+                            <StackPanel Orientation="Horizontal" Margin="10,0">
+                                <TextBlock Text="&#xf002;" FontFamily="{StaticResource IconFont}"
+                                           Foreground="{StaticResource MutedBrush}" FontSize="11"
+                                           VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBox x:Name="TxtSearch" BorderThickness="0" Background="Transparent"
+                                         VerticalContentAlignment="Center" FontSize="12"
+                                         TextChanged="TxtSearch_TextChanged"
+                                         ToolTip="Find name or ID (Ctrl+F)"/>
+                            </StackPanel>
+                        </Grid>
+                        <!-- Filter (R12): Show dropdown -->
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Show:" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="CmbFilter" Grid.Column="1" Height="32"
+                                      Style="{StaticResource InputComboBox}"
+                                      SelectionChanged="Filter_Changed">
+                                <ComboBoxItem Content="All"/>
+                                <ComboBoxItem Content="Not yet approved"/>
+                                <ComboBoxItem Content="Needs attention"/>
+                                <ComboBoxItem Content="Ready to review"/>
+                                <ComboBoxItem Content="Approved"/>
+                                <ComboBoxItem Content="Issued"/>
+                            </ComboBox>
+                        </Grid>
+                    </StackPanel>
 
-                <TextBlock Text="Position" FontWeight="SemiBold" Margin="0,8,0,0"/>
-                <ComboBox x:Name="CmbPosition" SelectionChanged="Field_Changed"
-                          ItemsSource="{Binding Source={x:Static core:Config.Positions}}"/>
-                <TextBlock x:Name="ErrPosition" Foreground="{StaticResource ErrorBrush}" FontSize="11" TextWrapping="Wrap"/>
+                    <TextBlock DockPanel.Dock="Bottom" x:Name="TxtShowing" Margin="12,8,12,0"
+                               FontSize="11" Foreground="{StaticResource MutedBrush}"
+                               TextWrapping="Wrap" Visibility="Collapsed"/>
+                    <TextBlock DockPanel.Dock="Bottom" Margin="12,0,12,8" FontSize="11"
+                               Foreground="{StaticResource MutedBrush}"
+                               Text="↑ ↓ to move in the list · Enter to open"/>
 
-                <TextBlock Text="UID" FontWeight="SemiBold" Margin="0,8,0,0"/>
-                <TextBox x:Name="TxtUid" TextChanged="Field_Changed" LostFocus="Uid_LostFocus"/>
-                <TextBlock x:Name="ErrUid" Foreground="{StaticResource ErrorBrush}" FontSize="11" TextWrapping="Wrap"/>
+                    <ListBox x:Name="LstRows" Margin="6,8,6,0"
+                             ItemTemplate="{StaticResource ReviewRowTemplate}"
+                             ItemContainerStyle="{StaticResource ReviewRowContainer}"
+                             Background="Transparent" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             MouseDoubleClick="Row_DoubleClick"
+                             SelectionChanged="Row_Selected"/>
+                </DockPanel>
+            </Border>
 
-                <TextBlock Text="Contract type" FontWeight="SemiBold" Margin="0,8,0,0"/>
-                <ComboBox x:Name="CmbContract" SelectionChanged="Field_Changed"
-                          ItemsSource="{Binding Source={x:Static core:Config.ContractTypes}}"/>
+            <!-- CENTER: card preview -->
+            <Grid Grid.Column="1" Background="{StaticResource PanelLightBrush}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
-                <TextBlock Text="Print date" FontWeight="SemiBold" Margin="0,8,0,0"/>
-                <DatePicker x:Name="DpPrintDate" SelectedDateChanged="Field_Changed"/>
-                <TextBlock x:Name="ErrPrintDate" Foreground="{StaticResource ErrorBrush}" FontSize="11" TextWrapping="Wrap"/>
+                <Border Grid.Row="0" Margin="16,16,16,0" Padding="14,10"
+                        CornerRadius="6" BorderThickness="1"
+                        Background="{StaticResource AccentBrush}"
+                        BorderBrush="#4D3B82F6">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xf05a;" FontFamily="{StaticResource IconFont}" FontSize="12"
+                                   Foreground="{StaticResource PrimaryBrush}" Margin="0,2,10,0"/>
+                        <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource AccentTextBrush}">
+                            <Run x:Name="RunBannerLead" FontWeight="SemiBold"/>
+                            <Run x:Name="RunBannerText"/>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
 
-                <TextBlock Text="Photo" FontWeight="SemiBold" Margin="0,10,0,0"/>
-                <StackPanel Orientation="Horizontal">
-                    <TextBox x:Name="TxtPhoto" IsReadOnly="True" Width="230"/>
-                    <Button Content="Replace..." Margin="6,0,0,0" Click="BrowsePhoto_Click"/>
-                </StackPanel>
-                <TextBlock x:Name="TxtPhotoStatus" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <Grid Grid.Row="1">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                                VerticalAlignment="Top" Margin="8">
+                        <Button x:Name="BtnZoomOut" Content="−" Width="28" Height="24" Margin="0,0,4,0"
+                                Style="{StaticResource CompactButton}" Click="ZoomOut_Click"
+                                ToolTip="Zoom out"/>
+                        <Button x:Name="BtnZoomFit" Content="Fit" Width="44" Height="24" Margin="0,0,4,0"
+                                Style="{StaticResource CompactButton}" Click="ZoomFit_Click"
+                                ToolTip="Fit card to window"/>
+                        <Button x:Name="BtnZoomIn" Content="+" Width="28" Height="24"
+                                Style="{StaticResource CompactButton}" Click="ZoomIn_Click"
+                                ToolTip="Zoom in"/>
+                    </StackPanel>
+                    <ScrollViewer x:Name="PreviewScroll" HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Auto" Focusable="True"
+                                  GotFocus="PreviewScroll_GotFocus" LostFocus="PreviewScroll_LostFocus"
+                                  PreviewKeyDown="PreviewScroll_PreviewKeyDown">
+                        <Grid HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">
+                            <Grid x:Name="CardBox">
+                                <Image x:Name="ImgPreview" Stretch="Uniform"
+                                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                                <Rectangle x:Name="RctPrintEdges" Margin="1"
+                                           Stroke="{StaticResource MutedBrush}"
+                                           StrokeThickness="1" StrokeDashArray="4,3"
+                                           Visibility="Collapsed" IsHitTestVisible="False"/>
+                            </Grid>
+                            <TextBlock x:Name="TxtPreviewHint" Text="No card to preview"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{StaticResource MutedBrush}"
+                                       IsHitTestVisible="False"/>
+                        </Grid>
+                    </ScrollViewer>
+                </Grid>
 
-                <controls:PhotoPositionPanel x:Name="PosPanel" Margin="0,10,0,0" IsEnabled="False"/>
-            </StackPanel>
-        </ScrollViewer>
+                <TextBlock Grid.Row="2" x:Name="TxtCaption" Margin="0,0,0,12"
+                           HorizontalAlignment="Center" FontSize="11"
+                           Foreground="{StaticResource MutedBrush}"/>
+            </Grid>
 
-        <!-- Bottom bar -->
-        <Border Grid.Row="1" Grid.ColumnSpan="3" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Margin="6,0,6,6">
-            <DockPanel>
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-                    <Button Content="◄ Previous" Click="Prev_Click" Margin="4"/>
-                    <Button Content="Save draft" Click="SaveDraft_Click" Margin="4"/>
-                    <Button Content="Skip" Click="Skip_Click" Margin="4"/>
-                    <Button Content="Approve &amp; next" x:Name="BtnApproveNext" Click="ApproveNext_Click" Margin="4"/>
-                    <Button Content="Issue this card" x:Name="BtnIssueThis" Style="{StaticResource PrimaryButton}" Click="IssueThis_Click" Margin="4"/>
-                    <Button Content="Next ►" Click="Next_Click" Margin="4"/>
-                    <TextBlock Text="Issue options (confirm before issue, PDF) are set in Settings on the main window."
-                               FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
-                               Margin="16,0,0,0" TextWrapping="Wrap"/>
-                </StackPanel>
-                <TextBlock x:Name="TxtStatus" VerticalAlignment="Center" Margin="12,0,0,0"
-                           TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
-            </DockPanel>
+            <!-- RIGHT: details panel (always visible, R9) -->
+            <Border Grid.Column="2" Background="{StaticResource BackgroundBrush}"
+                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="16,0" Height="40">
+                        <Button x:Name="BtnTabDetails" Content="Details &amp; photo"
+                                Style="{StaticResource TabButton}" Click="TabDetails_Click"/>
+                        <Button x:Name="BtnTabHistory" Content="History"
+                                Style="{StaticResource TabButton}" Margin="16,0,0,0"
+                                Click="TabHistory_Click"/>
+                    </StackPanel>
+
+                    <!-- Details & photo tab -->
+                    <ScrollViewer x:Name="PnlDetails" VerticalScrollBarVisibility="Auto"
+                                  Padding="16,12,16,16">
+                        <StackPanel>
+                            <TextBlock Text="Full name" Style="{StaticResource FieldLabel}"/>
+                            <TextBox x:Name="TxtName" Style="{StaticResource InputTextBox}"
+                                     TextChanged="Field_Changed"/>
+                            <TextBlock x:Name="ErrName" Foreground="{StaticResource ErrorBrush}" FontSize="11" TextWrapping="Wrap"/>
+
+                            <TextBlock Text="Position" Style="{StaticResource FieldLabel}" Margin="0,10,0,0"/>
+                            <ComboBox x:Name="CmbPosition" Style="{StaticResource InputComboBox}"
+                                      SelectionChanged="Field_Changed"
+                                      ItemsSource="{Binding Source={x:Static core:Config.Positions}}"/>
+                            <TextBlock x:Name="ErrPosition" Foreground="{StaticResource ErrorBrush}" FontSize="11" TextWrapping="Wrap"/>
+
+                            <!-- Employee ID with Blood beside it (R16) -->
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="88"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Employee ID" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox x:Name="TxtUid" Style="{StaticResource InputTextBox}"
+                                             TextChanged="Field_Changed" LostFocus="Uid_LostFocus"/>
+                                    <TextBlock x:Name="ErrUid" Foreground="{StaticResource ErrorBrush}" FontSize="11" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Blood" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox x:Name="CmbBlood" Style="{StaticResource InputComboBox}"
+                                              SelectionChanged="Field_Changed"
+                                              ItemsSource="{Binding Source={x:Static core:Config.BloodGroups}}"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Contract beside Print date (R16) -->
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Contract" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox x:Name="CmbContract" Style="{StaticResource InputComboBox}"
+                                              SelectionChanged="Field_Changed"
+                                              ItemsSource="{Binding Source={x:Static core:Config.ContractTypes}}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Print date" Style="{StaticResource FieldLabel}"/>
+                                    <DatePicker x:Name="DpPrintDate" Style="{StaticResource InputDatePicker}"
+                                                SelectedDateChanged="Field_Changed"/>
+                                    <TextBlock x:Name="ErrPrintDate" Foreground="{StaticResource ErrorBrush}" FontSize="11" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock x:Name="TxtValidity" Margin="0,6,0,0" FontSize="11"
+                                       Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+
+                            <!-- Photo -->
+                            <TextBlock Text="Photo" Style="{StaticResource FieldLabel}" Margin="0,14,0,0"/>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBox x:Name="TxtPhoto" IsReadOnly="True" Style="{StaticResource InputTextBox}"/>
+                                <Button Content="Replace…" Style="{StaticResource SecondaryButton}"
+                                        Margin="8,0,0,0" Padding="10,0" Click="BrowsePhoto_Click"
+                                        ToolTip="Choose a different photo file"/>
+                            </StackPanel>
+                            <TextBlock x:Name="TxtPhotoStatus" Foreground="{StaticResource ErrorBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+
+                            <!-- Photo position and size + background radios (shared panel) -->
+                            <controls:PhotoPositionPanel x:Name="PosPanel" Margin="0,10,0,0" IsEnabled="False"/>
+
+                            <!-- Print edges: preview only (R10) -->
+                            <CheckBox x:Name="ChkPrintEdges" Margin="0,10,0,0"
+                                      Checked="PrintEdges_Changed" Unchecked="PrintEdges_Changed">
+                                <TextBlock FontSize="12">Show print edges
+                                    <Run Text="  preview only" FontSize="11"
+                                         Foreground="{StaticResource MutedBrush}"/></TextBlock>
+                            </CheckBox>
+
+                            <!-- Status block (plan §5 item 9) -->
+                            <Border Margin="0,14,0,0" Padding="12" CornerRadius="6"
+                                    Background="{StaticResource PanelBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock x:Name="TxtStatusHead" FontSize="12" FontWeight="Medium"/>
+                                    <TextBlock x:Name="TxtStatusDetail" FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBlock x:Name="TxtStatus" FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{StaticResource TextBrush}"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button x:Name="BtnUnapprove" Content="Unapprove"
+                                                Style="{StaticResource TextButton}"
+                                                Click="Unapprove_Click"
+                                                Visibility="Collapsed"
+                                                ToolTip="Return this card to Ready to review"/>
+                                        <Button x:Name="BtnApproveInline" Content="Approve &amp; next"
+                                                Style="{StaticResource SecondaryButton}"
+                                                Padding="10,4" Click="ApproveNext_Click"
+                                                Visibility="Collapsed"
+                                                ToolTip="Approve this card and move to the next (Ctrl+Enter)"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- History tab -->
+                    <ScrollViewer x:Name="PnlHistory" VerticalScrollBarVisibility="Auto"
+                                  Padding="16,12,16,16" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="TxtHistory" FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{StaticResource SecondaryTextBrush}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- ===================== FOOTER ===================== -->
+        <Border Grid.Row="2" Padding="16,10"
+                Background="{StaticResource BackgroundBrush}"
+                BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Button Grid.Column="0" x:Name="BtnPrev" Height="36" Padding="12,0" Margin="0,0,8,0"
+                        Style="{StaticResource SecondaryButton}" Click="Prev_Click"
+                        ToolTip="Previous card (Alt+←)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xf053;" FontFamily="{StaticResource IconFont}" FontSize="11" Margin="0,0,6,0"/>
+                        <TextBlock Text="Previous"/>
+                        <TextBlock Text="Alt+←" FontSize="11" Margin="6,0,0,0" Foreground="{StaticResource MutedBrush}"/>
+                    </StackPanel>
+                </Button>
+
+                <Button Grid.Column="1" x:Name="BtnSkip" Height="36" Padding="12,0"
+                        Style="{StaticResource TextButton}"
+                        Click="Skip_Click" ToolTip="Skip this card for now"/>
+
+                <!-- spacer: column 2 -->
+
+                <Button Grid.Column="3" x:Name="BtnIssueThis" Height="36" Padding="12,0" Margin="0,0,8,0"
+                        Style="{StaticResource SecondaryButton}" Click="IssueThis_Click"
+                        ToolTip="Issue only this card (Ctrl+I)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xf02f;" FontFamily="{StaticResource IconFont}" FontSize="11" Margin="0,0,6,0"/>
+                        <TextBlock x:Name="TxtIssueThisLabel" Text="Issue this card only"/>
+                        <TextBlock Text="Ctrl+I" FontSize="11" Margin="6,0,0,0" Foreground="{StaticResource MutedBrush}"/>
+                    </StackPanel>
+                </Button>
+
+                <Button Grid.Column="4" x:Name="BtnApproveNext" Height="36" Padding="16,0" Margin="0,0,8,0"
+                        Style="{StaticResource PrimaryButton}" Click="ApproveNext_Click"
+                        ToolTip="Approve this card and move to the next (Ctrl+Enter)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xf00c;" FontFamily="{StaticResource IconFont}" FontSize="11" Margin="0,0,6,0"/>
+                        <TextBlock Text="Approve &amp; next"/>
+                        <TextBlock Text="Ctrl+Enter" FontSize="11" Margin="6,0,0,0" Opacity="0.8"/>
+                    </StackPanel>
+                </Button>
+
+                <Button Grid.Column="5" x:Name="BtnNext" Height="36" Padding="12,0"
+                        Style="{StaticResource SecondaryButton}" Click="Next_Click"
+                        ToolTip="Next card (Alt+→)">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Next"/>
+                        <TextBlock Text="Alt+→" FontSize="11" Margin="6,0,6,0" Foreground="{StaticResource MutedBrush}"/>
+                        <TextBlock Text="&#xf054;" FontFamily="{StaticResource IconFont}" FontSize="11"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
         </Border>
     </Grid>
 </Window>

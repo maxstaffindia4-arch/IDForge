@@ -37,13 +37,13 @@ public class Phase5Tests
             var win = NewReview(w, rows);
             try
             {
-                Assert.Equal("Batch Review", win.Title.Split('—')[0].Trim());
+                Assert.StartsWith("IDForge — Review", win.Title);
                 var list = (ListBox)FindName(win, "LstRows");
                 Assert.Equal(3, list.Items.Count);
                 var img = FindName<Image>(win, "ImgPreview");
                 Assert.NotNull(img);
-                var prev = FindButton(win, "◄ Previous");
-                var next = FindButton(win, "Next ►");
+                var prev = FindName<Button>(win, "BtnPrev");
+                var next = FindName<Button>(win, "BtnNext");
                 Assert.NotNull(prev); Assert.NotNull(next);
                 // Next moves selection to the second row.
                 next.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -139,10 +139,10 @@ public class Phase5Tests
                 var sld = (Slider)FindName(win, "SldZoom")!;
                 Assert.Equal(1.7, sld.Value, 3);
                 // Move to row B and back — adjustment must still be there.
-                var next = FindButton(win, "Next ►")!;
+                var next = FindName<Button>(win, "BtnNext")!;
                 next.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 next.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                var back = FindButton(win, "◄ Previous")!;
+                var back = FindName<Button>(win, "BtnPrev")!;
                 back.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Assert.Same(a, win.CurrentForTest);
                 Assert.Equal(1.7, sld.Value, 3);
@@ -162,8 +162,11 @@ public class Phase5Tests
             var win = NewReview(w, Row("80000051", "Buttons", id: 51));
             try
             {
-                foreach (var label in new[] { "◄ Previous", "Save draft", "Skip", "Approve & next", "Issue this card", "Next ►" })
-                    Assert.NotNull(FindButton(win, label));
+                // R8: no Save draft. Footer order: Previous, Skip, Issue this
+                // card only, Approve & next (primary), Next.
+                foreach (var name in new[] { "BtnPrev", "BtnSkip", "BtnIssueThis", "BtnApproveNext", "BtnNext" })
+                    Assert.NotNull(FindName<Button>(win, name));
+                Assert.Null(FindName(win, "BtnSaveDraft"));
             }
             finally { win.Close(); w.Close(); }
         });
@@ -271,7 +274,7 @@ public class Phase5Tests
             try
             {
                 // No photo → validation stops before approve/issue: nothing changes.
-                var btn = FindButton(win, "Issue this card")!;
+                var btn = FindName<Button>(win, "BtnIssueThis")!;
                 btn.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Assert.Equal("NeedsReview", row.Status);
                 Assert.False(row.Approved);
