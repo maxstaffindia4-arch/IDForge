@@ -1345,9 +1345,12 @@ public class BatchParityTests
                 thumb.RaiseEvent(new MouseButtonEventArgs(
                     Mouse.PrimaryDevice, 0, MouseButton.Left)
                 { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
-                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                // The handler defers IsOpen to the dispatcher — pump until it
+                // lands (full-suite runs leave the dispatcher busy).
                 var popup = (Popup?)thumb.FindName("PhotoPopup");
                 Assert.NotNull(popup);
+                for (var i = 0; i < 40 && !popup.IsOpen; i++)
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
                 Assert.True(popup.IsOpen);
                 var preview = VisualDescendants(popup.Child!).OfType<Image>()
                     .FirstOrDefault(i => i.Source != null);
