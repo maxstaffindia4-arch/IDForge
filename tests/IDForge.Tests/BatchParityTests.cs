@@ -935,6 +935,36 @@ public class BatchParityTests
     }
 
     [Fact]
+    public void Batch_Filter_Chips_Have_Labels_And_Counts_On_Empty_Batch()
+    {
+        WpfSta.Run(() =>
+        {
+            var win = NewShownBatch(1280, 800);
+            try
+            {
+                // Empty batch, no rows ever added: chips must still show their
+                // labels and counts — never render as bare grey circles.
+                foreach (var (name, label) in new (string, string)[]
+                {
+                    ("ChkFilterAll", "All"), ("ChkFilterAttention", "Needs attention"),
+                    ("ChkFilterReview", "Ready to review"), ("ChkFilterIssued", "Issued"),
+                    ("ChkFilterReissue", "Re-issues")
+                })
+                {
+                    var chip = Find<RadioButton>(win, name);
+                    var text = chip.Content?.ToString() ?? "";
+                    Assert.Contains(label, text);
+                    Assert.Matches(@"\d+$", text);   // live count appended
+                    var r = OnScreenRect(chip, win);
+                    Assert.True(r.Width > 40 && r.Height > 16,
+                        $"{name} collapsed to a circle: {r}");
+                }
+            }
+            finally { SettleThenClose(win); }
+        });
+    }
+
+    [Fact]
     public void Batch_Issue_States_Screenshots()
     {
         WpfSta.Run(() =>

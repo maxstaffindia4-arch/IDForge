@@ -1118,6 +1118,7 @@ public partial class MainWindow : Window
         UpdateTitle();
         UpdateBatchBadge();   // badge colour follows the Batch checked state
         if (area == "records") RefreshRecords();
+        if (area == "batch") UpdateBatchSummary();   // chips/progress reflect current rows on entry
     }
 
     private void UpdateTitle()

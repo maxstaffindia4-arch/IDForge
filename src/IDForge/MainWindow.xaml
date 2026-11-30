@@ -1371,17 +1371,21 @@
                     <!-- ===== BATCH FILTER CHIPS (§2.4) ===== -->
                     <WrapPanel x:Name="PnlBatchChips" Grid.Row="2" Margin="24,0,24,8">
                         <RadioButton x:Name="ChkFilterAll" Tag="all" GroupName="BatchFilters" IsChecked="True"
-                                     Style="{StaticResource FilterChip}" Checked="BatchFilter_Changed"/>
+                                     Content="All" Style="{StaticResource FilterChip}" Checked="BatchFilter_Changed"/>
                         <RadioButton x:Name="ChkFilterAttention" Tag="attention" GroupName="BatchFilters"
+                                     Content="Needs attention"
                                      Style="{StaticResource FilterChipAttention}"
                                      Checked="BatchFilter_Changed" Margin="6,0,0,0"/>
                         <RadioButton x:Name="ChkFilterReview" Tag="review" GroupName="BatchFilters"
+                                     Content="Ready to review"
                                      Style="{StaticResource FilterChip}"
                                      Checked="BatchFilter_Changed" Margin="6,0,0,0"/>
                         <RadioButton x:Name="ChkFilterIssued" Tag="issued" GroupName="BatchFilters"
+                                     Content="Issued"
                                      Style="{StaticResource FilterChip}"
                                      Checked="BatchFilter_Changed" Margin="6,0,0,0"/>
                         <RadioButton x:Name="ChkFilterReissue" Tag="reissue" GroupName="BatchFilters"
+                                     Content="Re-issues"
                                      Style="{StaticResource FilterChipReissue}"
                                      Checked="BatchFilter_Changed" Margin="6,0,0,0"/>
                     </WrapPanel>
