@@ -453,8 +453,8 @@ public class Phase5Tests
             }
             finally
             {
-                row.Cutout?.Dispose();
-                row.WindowImage?.Dispose();
+                // Do not dispose row bitmaps here: a pending preview debounce
+                // may still be rendering. SKBitmap finalizers release the memory.
                 win.Close();
                 w.Close();
             }

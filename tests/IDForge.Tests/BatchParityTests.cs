@@ -543,6 +543,49 @@ public class BatchParityTests
         });
     }
 
+    /// <summary>Regression: the status-pill RotateTransform lives in a DataTemplate
+    /// and is frozen; SpinBatchIcons must swap in an unfrozen instance instead of
+    /// throwing "Cannot modify frozen object".</summary>
+    [Fact]
+    public void Batch_Spinner_Replaces_Frozen_Template_Transform()
+    {
+        WpfSta.Run(() =>
+        {
+            var win = NewShownBatch(1280, 800);
+            try
+            {
+                var row = AddRow(win, "88000002", "Spinner", "Processing");
+                win.UpdateLayout();
+                var dg = Find<DataGrid>(win, "DgBatch");
+                dg.ScrollIntoView(row);
+                win.UpdateLayout();
+
+                TextBlock? spinner = null;
+                var drow = dg.ItemContainerGenerator.ContainerFromItem(row) as DataGridRow;
+                Assert.NotNull(drow);
+                spinner = VisualDescendants(drow!).OfType<TextBlock>()
+                    .FirstOrDefault(t => (t.Tag as string) == "BatchSpinner");
+                Assert.NotNull(spinner);
+                var before = (spinner!.RenderTransform as RotateTransform)?.Angle ?? -1;
+
+                win.SpinBatchIcons();
+                win.SpinBatchIcons();
+
+                var rt = spinner.RenderTransform as RotateTransform;
+                Assert.NotNull(rt);
+                Assert.False(rt!.IsFrozen);
+                Assert.True(rt.Angle != before && rt.Angle != 0,
+                    $"spinning row should advance the angle, got {rt.Angle} (was {before})");
+
+                // non-spinning rows reset to 0 without throwing
+                row.Status = "Issued";
+                win.SpinBatchIcons();
+                Assert.Equal(0, ((spinner.RenderTransform as RotateTransform)?.Angle) ?? -1);
+            }
+            finally { SettleThenClose(win); }
+        });
+    }
+
     [Fact]
     public void Batch_Uid_Invalid_Red_Border_And_Message()
     {

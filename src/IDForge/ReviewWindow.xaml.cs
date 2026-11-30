@@ -213,8 +213,12 @@ public partial class ReviewWindow : Window
         else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control) { IssueThis_Click(this, e); e.Handled = true; }
     }
 
+    private bool _closed;
+
     protected override void OnClosed(EventArgs e)
     {
+        _closed = true;
+        _previewDebounce.Stop();
         if (_current != null) _owner.PersistBatchRow(_current);
         if (WindowState == WindowState.Normal)
             AppSettings.ReviewBounds = (Left, Top, Width, Height);
@@ -459,7 +463,7 @@ public partial class ReviewWindow : Window
     private async Task UpdatePreviewAsync()
     {
         var row = _current;
-        if (row == null) { ImgPreview.Source = null; TxtPreviewHint.Visibility = Visibility.Visible; return; }
+        if (_closed || row == null) { ImgPreview.Source = null; TxtPreviewHint.Visibility = Visibility.Visible; return; }
         var f = (row.Name, row.Blood, row.Position, row.Uid, row.Contract, row.PrintDate);
         if (f.Name.Length < 2 || f.Uid.Length < 3)
         {

@@ -1492,19 +1492,31 @@ public partial class MainWindow : Window
     private bool _batchSpinning;
 
     /// <summary>Rotates the status-pill icons of rows that are Processing/Approved (§2.7).</summary>
-    private void SpinBatchIcons()
+    internal void SpinBatchIcons()
     {
         foreach (var tb in VisualDescendants(DgBatch).OfType<TextBlock>()
                      .Where(t => (t.Tag as string) == "BatchSpinner"))
         {
+            // RotateTransforms inside a DataTemplate are frozen (read-only);
+            // replace with a per-instance one before animating.
             var rt = tb.RenderTransform as RotateTransform;
-            if (rt == null) continue;
+            if (rt == null || rt.IsFrozen)
+            {
+                rt = new RotateTransform(0, 4.5, 4.5);
+                tb.RenderTransform = rt;
+            }
             if (tb.DataContext is BatchRow { StatusPillSpinning: true })
                 rt.Angle = (rt.Angle + 24) % 360;
             else
                 rt.Angle = 0;
         }
-        if (TxtStatusSpinner?.RenderTransform is RotateTransform srt)
+        var srt = TxtStatusSpinner?.RenderTransform as RotateTransform;
+        if (TxtStatusSpinner != null && (srt == null || srt.IsFrozen))
+        {
+            srt = new RotateTransform(0, 4.5, 4.5);
+            TxtStatusSpinner.RenderTransform = srt;
+        }
+        if (srt != null)
             srt.Angle = PnlStatusPhotos.IsVisible
                 ? (srt.Angle + 36) % 360 : 0;
     }
