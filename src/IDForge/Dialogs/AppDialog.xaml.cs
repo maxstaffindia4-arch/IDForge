@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -160,6 +161,59 @@ public partial class AppDialog : Window
             enabled: false, style: confirmStyle);
         txt.TextChanged += (_, _) => ok.IsEnabled = txt.Text == requiredPhrase;
         return dlg;
+    }
+
+    /// <summary>Crash report shown on launch after an abnormal previous exit:
+    /// the crash.log tail in a read-only box, with Copy / Export / Close.</summary>
+    public static void ShowCrashReport(Window? owner, string logPath)
+    {
+        var dlg = new AppDialog
+        {
+            Owner = SafeOwner(owner),
+            Title = "Previous session crashed",
+            Heading = "IDForge closed unexpectedly last time.",
+            Width = 560, SizeToContent = SizeToContent.Height,
+            MaxHeight = 480
+        };
+        string tail;
+        try
+        {
+            var text = File.ReadAllText(logPath);
+            tail = text.Length > 6000 ? "…\n" + text[^6000..] : text;
+        }
+        catch (Exception ex) { tail = $"(could not read crash.log: {ex.Message})"; }
+        var box = new TextBox
+        {
+            Text = tail,
+            IsReadOnly = true,
+            TextWrapping = TextWrapping.NoWrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            FontFamily = new FontFamily("Consolas"),
+            FontSize = 11,
+            Margin = new Thickness(0, 8, 0, 0),
+            AcceptsReturn = true
+        };
+        dlg.SetBody(box);
+        dlg.AddButton("Copy to clipboard", () =>
+        {
+            try { Clipboard.SetText(File.ReadAllText(logPath)); } catch { }
+        });
+        dlg.AddButton("Export…", () =>
+        {
+            try
+            {
+                var sfd = new Microsoft.Win32.SaveFileDialog
+                {
+                    FileName = "idforge-crash.log",
+                    Filter = "Log files|*.log|All files|*.*"
+                };
+                if (sfd.ShowDialog(dlg) == true) File.Copy(logPath, sfd.FileName, true);
+            }
+            catch { }
+        });
+        dlg.AddButton("Close", isDefault: true, isCancel: true);
+        dlg.ShowDialog();
     }
 
     /// <summary>Single-line text prompt (batch rename / new batch name).

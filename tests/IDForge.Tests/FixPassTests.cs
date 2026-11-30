@@ -361,4 +361,28 @@ public class FixPassTests
             return true;
         });
     }
+
+    /// <summary>Crash report: crash.log newer than the last clean-exit stamp
+    /// means the previous run ended abnormally.</summary>
+    [Fact]
+    public void App_Crash_Report_Flags_Only_Unreported_Crashes()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"idforge-crash-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var crash = Path.Combine(dir, "crash.log");
+            var clean = Path.Combine(dir, "clean-exit.txt");
+
+            Assert.False(App.HasUnreportedCrash(crash, clean));           // no log
+            File.WriteAllText(crash, "boom");
+            Assert.True(App.HasUnreportedCrash(crash, clean));            // crash, no stamp
+            File.WriteAllText(clean, DateTime.UtcNow.ToString("O"));
+            Assert.False(App.HasUnreportedCrash(crash, clean));           // clean exit after
+            File.AppendAllText(crash, "boom2");
+            Thread.Sleep(20);                                             // ensure newer mtime
+            Assert.True(App.HasUnreportedCrash(crash, clean));            // crashed again
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

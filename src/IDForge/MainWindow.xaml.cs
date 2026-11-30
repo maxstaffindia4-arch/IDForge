@@ -118,7 +118,11 @@ public partial class MainWindow : Window
         // The resume prompt is a modal dialog — it must wait until the window
         // is shown, or AppDialog's Owner assignment throws ("Window that has
         // not been shown previously") and the app fails to start.
-        Loaded += (_, _) => MaybeOfferResume();
+        Loaded += (_, _) =>
+        {
+            App.MaybeShowCrashReport(this);
+            MaybeOfferResume();
+        };
         SchedulePreview();
     }
 

@@ -13,6 +13,7 @@ public static class AppPaths
     public static string BackupsDir => Path.Combine(DataDir, "backups");
     public static string SettingsPath => Path.Combine(DataDir, "settings.json");
     public static string CrashLogPath => Path.Combine(DataDir, "crash.log");
+    public static string CleanExitPath => Path.Combine(DataDir, "clean-exit.txt");
 
     private static string ResolveDataDir()
     {
