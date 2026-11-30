@@ -186,6 +186,24 @@ public class FixJPartCTests
         svc.Dispose();
     }
 
+    /// <summary>Regression: when the file restore fails after the old store was
+    /// disposed, CardService must reopen a working store instead of leaving
+    /// Store pointing at a disposed connection.</summary>
+    [Fact]
+    public void RestoreDatabase_Failure_Reopens_Store()
+    {
+        var dir = Tmp();
+        var svc = NewService(dir, null, null);
+        SeedEmployee(svc, "10000007");
+        // Restoring the live db file onto itself deletes it mid-copy -> throws
+        // inside RestoreFromBackup after Store.Dispose().
+        Assert.ThrowsAny<Exception>(() => svc.RestoreDatabase(svc.DbPath));
+        // Store was reopened on a fresh db — usable, not disposed.
+        var emps = svc.Store.AllEmployees();
+        Assert.NotNull(emps);
+        svc.Dispose();
+    }
+
     private static void TamperManifest(string path, Action<System.Text.Json.Nodes.JsonObject> edit)
     {
         using var zip = ZipFile.Open(path, ZipArchiveMode.Update);

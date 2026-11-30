@@ -7,7 +7,28 @@ public sealed class CardStore : IDisposable
 {
     private readonly SqliteConnection _conn;
     private readonly string _dbPath;
-    public SqliteConnection Connection => _conn;
+    private bool _disposed;
+    public SqliteConnection Connection => Conn;
+
+    /// <summary>Connection accessor that reopens after pool clears and fails
+    /// fast once the store is disposed (was: cryptic "connection is not open").</summary>
+    private SqliteConnection Conn
+    {
+        get
+        {
+            EnsureOpen();
+            return _conn;
+        }
+    }
+
+    /// <summary>Reopens _conn if it was closed underneath us (e.g. by
+    /// SqliteConnection.ClearAllPools during a restore) and throws once the
+    /// store has been disposed.</summary>
+    internal void EnsureOpen()
+    {
+        if (_disposed) throw new ObjectDisposedException(nameof(CardStore));
+        if (_conn.State != System.Data.ConnectionState.Open) _conn.Open();
+    }
 
     /// <summary>Result of the one-time UID-prefix migration (null on old DBs opened read-only scenarios).</summary>
     public UidMigrationResult? LastUidMigration { get; private set; }
@@ -17,7 +38,7 @@ public sealed class CardStore : IDisposable
         _dbPath = dbPath;
         _conn = new SqliteConnection($"Data Source={dbPath}");
         _conn.Open();
-        using var pragma = _conn.CreateCommand();
+        using var pragma = Conn.CreateCommand();
         pragma.CommandText = "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;";
         pragma.ExecuteNonQuery();
         Migrate();
@@ -134,7 +155,7 @@ public sealed class CardStore : IDisposable
 
         // Collect candidates: stored value differs from its normalized form.
         var empRows = new List<(long Id, string Old, string Digits)>();
-        using (var cmd = _conn.CreateCommand())
+        using (var cmd = Conn.CreateCommand())
         {
             cmd.CommandText = "SELECT Id, Uid FROM Employees";
             using var r = cmd.ExecuteReader();
@@ -150,7 +171,7 @@ public sealed class CardStore : IDisposable
             }
         }
         var batchRows = new List<(long Id, string Old, string Digits)>();
-        using (var cmd = _conn.CreateCommand())
+        using (var cmd = Conn.CreateCommand())
         {
             cmd.CommandText = "SELECT Id, Uid FROM BatchRows";
             using var r = cmd.ExecuteReader();
@@ -172,7 +193,7 @@ public sealed class CardStore : IDisposable
         void CheckConflicts(List<(long Id, string Old, string Digits)> rows, string table)
         {
             var finalUids = new Dictionary<string, long>(StringComparer.Ordinal);
-            using var cmd = _conn.CreateCommand();
+            using var cmd = Conn.CreateCommand();
             cmd.CommandText = $"SELECT Id, Uid FROM {table}";
             using var r = cmd.ExecuteReader();
             while (r.Read())
@@ -204,12 +225,12 @@ public sealed class CardStore : IDisposable
             return result;
         }
 
-        using var tx = _conn.BeginTransaction();
+        using var tx = Conn.BeginTransaction();
         try
         {
             foreach (var (id, old, digits) in empRows)
             {
-                using var cmd = _conn.CreateCommand();
+                using var cmd = Conn.CreateCommand();
                 cmd.Transaction = tx;
                 cmd.CommandText = "UPDATE Employees SET Uid=$d WHERE Id=$id";
                 cmd.Parameters.AddWithValue("$d", digits);
@@ -221,7 +242,7 @@ public sealed class CardStore : IDisposable
             }
             foreach (var (id, old, digits) in batchRows)
             {
-                using var cmd = _conn.CreateCommand();
+                using var cmd = Conn.CreateCommand();
                 cmd.Transaction = tx;
                 cmd.CommandText = "UPDATE BatchRows SET Uid=$d WHERE Id=$id";
                 cmd.Parameters.AddWithValue("$d", digits);
@@ -243,7 +264,7 @@ public sealed class CardStore : IDisposable
 
     private void LogAuditTx(SqliteTransaction tx, long? employeeId, string action, string detail)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
             INSERT INTO AuditLog (EmployeeId, Action, Detail, User, At)
@@ -259,7 +280,7 @@ public sealed class CardStore : IDisposable
 
     private bool ColumnExists(string table, string column)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = $"PRAGMA table_info({table})";
         using var r = cmd.ExecuteReader();
         while (r.Read())
@@ -270,7 +291,7 @@ public sealed class CardStore : IDisposable
 
     private void Exec(string sql)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = sql;
         cmd.ExecuteNonQuery();
     }
@@ -279,7 +300,7 @@ public sealed class CardStore : IDisposable
 
     public Employee? FindEmployeeByUid(string uid)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM Employees WHERE Uid = $uid AND DeletedAt IS NULL";
         cmd.Parameters.AddWithValue("$uid", uid);
         using var r = cmd.ExecuteReader();
@@ -288,7 +309,7 @@ public sealed class CardStore : IDisposable
 
     public List<Employee> SearchEmployees(string term)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = """
             SELECT * FROM Employees
             WHERE (Uid LIKE $t OR Name LIKE $t) AND DeletedAt IS NULL
@@ -303,7 +324,7 @@ public sealed class CardStore : IDisposable
 
     public List<Employee> AllEmployees()
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM Employees WHERE DeletedAt IS NULL ORDER BY Name";
         var list = new List<Employee>();
         using var r = cmd.ExecuteReader();
@@ -313,7 +334,7 @@ public sealed class CardStore : IDisposable
 
     public List<Employee> DeletedEmployees()
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM Employees WHERE DeletedAt IS NOT NULL ORDER BY Name";
         var list = new List<Employee>();
         using var r = cmd.ExecuteReader();
@@ -323,7 +344,7 @@ public sealed class CardStore : IDisposable
 
     public Employee? FindEmployeeById(long id)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM Employees WHERE Id=$id";
         cmd.Parameters.AddWithValue("$id", id);
         using var r = cmd.ExecuteReader();
@@ -332,7 +353,7 @@ public sealed class CardStore : IDisposable
 
     public void SoftDeleteEmployee(long id)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "UPDATE Employees SET DeletedAt=$d WHERE Id=$id";
         cmd.Parameters.AddWithValue("$d", DateTimeOffset.UtcNow.ToString("O"));
         cmd.Parameters.AddWithValue("$id", id);
@@ -341,7 +362,7 @@ public sealed class CardStore : IDisposable
 
     public void RestoreEmployee(long id)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "UPDATE Employees SET DeletedAt=NULL WHERE Id=$id";
         cmd.Parameters.AddWithValue("$id", id);
         cmd.ExecuteNonQuery();
@@ -351,17 +372,17 @@ public sealed class CardStore : IDisposable
     /// ("Remove for good" in Deleted records). Audit entries are kept.</summary>
     public void PurgeEmployee(long id)
     {
-        using var tx = _conn.BeginTransaction();
+        using var tx = Conn.BeginTransaction();
         try
         {
-            using (var cmd = _conn.CreateCommand())
+            using (var cmd = Conn.CreateCommand())
             {
                 cmd.Transaction = tx;
                 cmd.CommandText = "DELETE FROM CardIssues WHERE EmployeeId=$id";
                 cmd.Parameters.AddWithValue("$id", id);
                 cmd.ExecuteNonQuery();
             }
-            using (var cmd = _conn.CreateCommand())
+            using (var cmd = Conn.CreateCommand())
             {
                 cmd.Transaction = tx;
                 cmd.CommandText = "DELETE FROM Employees WHERE Id=$id";
@@ -380,7 +401,7 @@ public sealed class CardStore : IDisposable
     {
         var cutoff = DateTimeOffset.UtcNow.AddDays(-days);
         var rows = new List<(long Id, string Name)>();
-        using (var cmd = _conn.CreateCommand())
+        using (var cmd = Conn.CreateCommand())
         {
             cmd.CommandText = "SELECT Id, Name FROM Employees WHERE DeletedAt IS NOT NULL AND DeletedAt < $c";
             cmd.Parameters.AddWithValue("$c", cutoff.ToString("O"));
@@ -398,7 +419,7 @@ public sealed class CardStore : IDisposable
     /// <summary>Audit history for one employee, newest first.</summary>
     public List<AuditEntry> AuditForEmployee(long employeeId, int limit = 50)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM AuditLog WHERE EmployeeId=$e ORDER BY Id DESC LIMIT $n";
         cmd.Parameters.AddWithValue("$e", employeeId);
         cmd.Parameters.AddWithValue("$n", limit);
@@ -430,7 +451,7 @@ public sealed class CardStore : IDisposable
     public string BackupTo(string destPath)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = $"VACUUM INTO '{destPath.Replace("'", "''")}'";
         cmd.ExecuteNonQuery();
         return destPath;
@@ -460,11 +481,11 @@ public sealed class CardStore : IDisposable
     {
         var set = new HashSet<string>(missingPaths, StringComparer.OrdinalIgnoreCase);
         if (set.Count == 0) return;
-        using var tx = _conn.BeginTransaction();
+        using var tx = Conn.BeginTransaction();
         foreach (var (table, col) in new[] { ("Employees", "PhotoPath"), ("BatchRows", "CutoutPath") })
         {
             var ids = new List<(long Id, string Path)>();
-            using (var cmd = _conn.CreateCommand())
+            using (var cmd = Conn.CreateCommand())
             {
                 cmd.Transaction = tx;
                 cmd.CommandText = $"SELECT Id, {col} FROM {table} WHERE {col} IS NOT NULL";
@@ -474,7 +495,7 @@ public sealed class CardStore : IDisposable
             foreach (var (id, path) in ids)
                 if (set.Contains(path))
                 {
-                    using var u = _conn.CreateCommand();
+                    using var u = Conn.CreateCommand();
                     u.Transaction = tx;
                     u.CommandText = $"UPDATE {table} SET {col}=NULL WHERE Id=$id";
                     u.Parameters.AddWithValue("$id", id);
@@ -486,7 +507,7 @@ public sealed class CardStore : IDisposable
 
     public void LogAudit(long? employeeId, string action, string detail, string? user = null)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO AuditLog (EmployeeId, Action, Detail, User, At)
             VALUES ($e,$a,$d,$u,$t)
@@ -501,7 +522,7 @@ public sealed class CardStore : IDisposable
 
     public List<AuditEntry> RecentAudit(int limit = 50)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM AuditLog ORDER BY Id DESC LIMIT $n";
         cmd.Parameters.AddWithValue("$n", limit);
         var list = new List<AuditEntry>();
@@ -523,7 +544,7 @@ public sealed class CardStore : IDisposable
 
     public long InsertEmployee(Employee e)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO Employees (Uid, Name, BloodGroup, Position, ContractType, PhotoPath, CreatedAt)
             VALUES ($uid, $name, $bg, $pos, $ct, $photo, $created)
@@ -541,7 +562,7 @@ public sealed class CardStore : IDisposable
 
     public void UpdateEmployee(Employee e, bool updateUid = false)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = updateUid
             ? """
             UPDATE Employees SET Uid=$uid, Name=$name, BloodGroup=$bg, Position=$pos,
@@ -591,7 +612,7 @@ public sealed class CardStore : IDisposable
             // still shows the real issued card until a re-issue replaces it.
             if (oldIssue != null)
             {
-                using var inherit = _conn.CreateCommand();
+                using var inherit = Conn.CreateCommand();
                 inherit.CommandText = """
                     UPDATE CardIssues SET
                         OutputPdfPath = (SELECT OutputPdfPath FROM CardIssues WHERE Id=$from),
@@ -619,7 +640,7 @@ public sealed class CardStore : IDisposable
 
     public long CreateBatchSession(string name = "Batch")
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "INSERT INTO BatchSessions (Name, Status, CreatedAt) VALUES ($n,'Open',$c) RETURNING Id";
         cmd.Parameters.AddWithValue("$n", name);
         cmd.Parameters.AddWithValue("$c", DateTimeOffset.UtcNow.ToString("O"));
@@ -629,7 +650,7 @@ public sealed class CardStore : IDisposable
     /// <summary>Most recent unfinished session, if any.</summary>
     public BatchSession? LatestOpenSession()
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM BatchSessions WHERE Status='Open' ORDER BY Id DESC LIMIT 1";
         using var r = cmd.ExecuteReader();
         if (!r.Read()) return null;
@@ -642,7 +663,7 @@ public sealed class CardStore : IDisposable
 
     public void CompleteBatchSession(long id)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "UPDATE BatchSessions SET Status='Completed' WHERE Id=$id";
         cmd.Parameters.AddWithValue("$id", id);
         cmd.ExecuteNonQuery();
@@ -650,7 +671,7 @@ public sealed class CardStore : IDisposable
 
     public List<BatchSession> BatchSessions()
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM BatchSessions ORDER BY Id DESC";
         var list = new List<BatchSession>();
         using var r = cmd.ExecuteReader();
@@ -666,7 +687,7 @@ public sealed class CardStore : IDisposable
     /// <summary>All sessions with their row counts, for the Batches dropdown.</summary>
     public List<BatchSession> BatchSessionSummaries()
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = """
             SELECT s.*, (SELECT COUNT(*) FROM BatchRows br WHERE br.SessionId = s.Id) AS RowCount
             FROM BatchSessions s ORDER BY s.Id DESC
@@ -687,7 +708,7 @@ public sealed class CardStore : IDisposable
     /// needs a page of them; the full list lives in Manage batches.</summary>
     public List<BatchSession> RecentBatchSessionSummaries(int limit = 15)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = """
             SELECT s.*, (SELECT COUNT(*) FROM BatchRows br WHERE br.SessionId = s.Id) AS RowCount
             FROM BatchSessions s ORDER BY s.Id DESC LIMIT $lim
@@ -710,15 +731,15 @@ public sealed class CardStore : IDisposable
     /// <summary>Deletes a saved batch and all its rows (Manage batches window).</summary>
     public void DeleteBatchSession(long id)
     {
-        using var tx = _conn.BeginTransaction();
-        using (var cmd = _conn.CreateCommand())
+        using var tx = Conn.BeginTransaction();
+        using (var cmd = Conn.CreateCommand())
         {
             cmd.Transaction = tx;
             cmd.CommandText = "DELETE FROM BatchRows WHERE SessionId=$id";
             cmd.Parameters.AddWithValue("$id", id);
             cmd.ExecuteNonQuery();
         }
-        using (var cmd = _conn.CreateCommand())
+        using (var cmd = Conn.CreateCommand())
         {
             cmd.Transaction = tx;
             cmd.CommandText = "DELETE FROM BatchSessions WHERE Id=$id";
@@ -731,7 +752,7 @@ public sealed class CardStore : IDisposable
     /// <summary>Single session by id (any status), for the Batches dropdown.</summary>
     public BatchSession? BatchSession(long id)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM BatchSessions WHERE Id=$id";
         cmd.Parameters.AddWithValue("$id", id);
         using var r = cmd.ExecuteReader();
@@ -746,7 +767,7 @@ public sealed class CardStore : IDisposable
     /// <summary>Renames a saved batch (header pencil / Batches menu).</summary>
     public void RenameBatchSession(long id, string name)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "UPDATE BatchSessions SET Name=$n WHERE Id=$id";
         cmd.Parameters.AddWithValue("$n", name);
         cmd.Parameters.AddWithValue("$id", id);
@@ -757,7 +778,7 @@ public sealed class CardStore : IDisposable
     public long SaveBatchRow(BatchRowEntry row)
     {
         row.UpdatedAt = DateTimeOffset.UtcNow;
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         if (row.Id == 0)
         {
             cmd.CommandText = """
@@ -811,7 +832,7 @@ public sealed class CardStore : IDisposable
 
     public List<BatchRowEntry> BatchRows(long sessionId)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM BatchRows WHERE SessionId=$sid ORDER BY Id";
         cmd.Parameters.AddWithValue("$sid", sessionId);
         var list = new List<BatchRowEntry>();
@@ -822,7 +843,7 @@ public sealed class CardStore : IDisposable
 
     public void DeleteBatchRow(long id)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "DELETE FROM BatchRows WHERE Id=$id";
         cmd.Parameters.AddWithValue("$id", id);
         cmd.ExecuteNonQuery();
@@ -860,7 +881,7 @@ public sealed class CardStore : IDisposable
     /// <summary>Existing issue for an idempotency key, if any.</summary>
     public CardIssue? FindIssueByKey(string issueKey)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM CardIssues WHERE IssueKey=$k";
         cmd.Parameters.AddWithValue("$k", issueKey);
         using var r = cmd.ExecuteReader();
@@ -870,7 +891,7 @@ public sealed class CardStore : IDisposable
     /// <summary>Employee lookup including soft-deleted rows (for issue checks).</summary>
     public Employee? FindEmployeeByUidIncludingDeleted(string uid)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM Employees WHERE Uid = $uid";
         cmd.Parameters.AddWithValue("$uid", uid);
         using var r = cmd.ExecuteReader();
@@ -888,11 +909,11 @@ public sealed class CardStore : IDisposable
         DateOnly printDate, string? photoPath, string issueKey, string? detail = null,
         IssuePhotoRefs? issuePhoto = null)
     {
-        using var tx = _conn.BeginTransaction();
+        using var tx = Conn.BeginTransaction();
         try
         {
             // Idempotency: same key -> return existing, no second record.
-            using (var chk = _conn.CreateCommand())
+            using (var chk = Conn.CreateCommand())
             {
                 chk.Transaction = tx;
                 chk.CommandText = "SELECT * FROM CardIssues WHERE IssueKey=$k";
@@ -921,7 +942,7 @@ public sealed class CardStore : IDisposable
                     Uid = uid, Name = name, BloodGroup = blood,
                     Position = position, ContractType = contract, PhotoPath = photoPath
                 };
-                using (var ins = _conn.CreateCommand())
+                using (var ins = Conn.CreateCommand())
                 {
                     ins.Transaction = tx;
                     ins.CommandText = """
@@ -943,7 +964,7 @@ public sealed class CardStore : IDisposable
                 emp = existingEmp;
                 emp.Name = name; emp.BloodGroup = blood; emp.Position = position;
                 emp.ContractType = contract; emp.PhotoPath = photoPath ?? emp.PhotoPath;
-                using (var upd = _conn.CreateCommand())
+                using (var upd = Conn.CreateCommand())
                 {
                     upd.Transaction = tx;
                     upd.CommandText = """
@@ -968,7 +989,7 @@ public sealed class CardStore : IDisposable
                 ValidUntil = Validity.CalculateValidUntil(printDate, emp.ContractType),
                 IssueKey = issueKey
             };
-            using (var ins = _conn.CreateCommand())
+            using (var ins = Conn.CreateCommand())
             {
                 ins.Transaction = tx;
                 ins.CommandText = """
@@ -995,7 +1016,7 @@ public sealed class CardStore : IDisposable
             }
 
             // Audit inside the same transaction.
-            using (var aud = _conn.CreateCommand())
+            using (var aud = Conn.CreateCommand())
             {
                 aud.Transaction = tx;
                 aud.CommandText = """
@@ -1021,7 +1042,7 @@ public sealed class CardStore : IDisposable
 
     private Employee? FindEmployeeByUidTx(SqliteTransaction tx, string uid)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = "SELECT * FROM Employees WHERE Uid=$uid";
         cmd.Parameters.AddWithValue("$uid", uid);
@@ -1031,7 +1052,7 @@ public sealed class CardStore : IDisposable
 
     private Employee? FindEmployeeByIdTx(SqliteTransaction tx, long id)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = "SELECT * FROM Employees WHERE Id=$id";
         cmd.Parameters.AddWithValue("$id", id);
@@ -1041,7 +1062,7 @@ public sealed class CardStore : IDisposable
 
     private int NextIssueVersionTx(SqliteTransaction tx, long employeeId)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = "SELECT COALESCE(MAX(Version),0)+1 FROM CardIssues WHERE EmployeeId=$eid";
         cmd.Parameters.AddWithValue("$eid", employeeId);
@@ -1052,7 +1073,7 @@ public sealed class CardStore : IDisposable
 
     public long InsertIssue(CardIssue i)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO CardIssues (EmployeeId, Version, PrintDate, ValidUntil, IssuedAt, OutputPdfPath, OutputPngPath)
             VALUES ($eid, $ver, $pd, $vu, $ia, $pdf, $png)
@@ -1071,7 +1092,7 @@ public sealed class CardStore : IDisposable
     /// <summary>Sets rendered file paths on an existing issue row.</summary>
     public void SetIssueOutputs(long issueId, string? pdfPath, string? pngPath)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "UPDATE CardIssues SET OutputPdfPath=$p, OutputPngPath=$n WHERE Id=$id";
         cmd.Parameters.AddWithValue("$p", (object?)pdfPath ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$n", (object?)pngPath ?? DBNull.Value);
@@ -1081,7 +1102,7 @@ public sealed class CardStore : IDisposable
 
     public int NextIssueVersion(long employeeId)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "SELECT COALESCE(MAX(Version),0)+1 FROM CardIssues WHERE EmployeeId=$eid";
         cmd.Parameters.AddWithValue("$eid", employeeId);
         return Convert.ToInt32(cmd.ExecuteScalar());
@@ -1089,7 +1110,7 @@ public sealed class CardStore : IDisposable
 
     public CardIssue? LatestIssue(long employeeId)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM CardIssues WHERE EmployeeId=$eid ORDER BY Version DESC LIMIT 1";
         cmd.Parameters.AddWithValue("$eid", employeeId);
         using var r = cmd.ExecuteReader();
@@ -1098,7 +1119,7 @@ public sealed class CardStore : IDisposable
 
     public List<CardIssue> IssuesForEmployee(long employeeId)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM CardIssues WHERE EmployeeId=$eid ORDER BY Version";
         cmd.Parameters.AddWithValue("$eid", employeeId);
         var list = new List<CardIssue>();
@@ -1111,7 +1132,7 @@ public sealed class CardStore : IDisposable
 
     public long CreateBatchJob(string name)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "INSERT INTO BatchJobs (Name, Status, CreatedAt) VALUES ($n,'Open',$c) RETURNING Id";
         cmd.Parameters.AddWithValue("$n", name);
         cmd.Parameters.AddWithValue("$c", DateTimeOffset.UtcNow.ToString("O"));
@@ -1120,7 +1141,7 @@ public sealed class CardStore : IDisposable
 
     public void AddBatchItem(long jobId, int rowIndex, string payloadJson)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO BatchItems (JobId, RowIndex, Status, PayloadJson)
             VALUES ($j,$i,'Pending',$p)
@@ -1133,7 +1154,7 @@ public sealed class CardStore : IDisposable
 
     public List<BatchItem> BatchItems(long jobId)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM BatchItems WHERE JobId=$j ORDER BY RowIndex";
         cmd.Parameters.AddWithValue("$j", jobId);
         var list = new List<BatchItem>();
@@ -1145,7 +1166,7 @@ public sealed class CardStore : IDisposable
     public void SetBatchItemStatus(long itemId, string status, string? error = null,
         long? employeeId = null, long? issueId = null)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = Conn.CreateCommand();
         cmd.CommandText = """
             UPDATE BatchItems SET Status=$s, Error=$e,
                 EmployeeId=COALESCE($eid, EmployeeId),
@@ -1203,5 +1224,9 @@ public sealed class CardStore : IDisposable
         CardIssueId = r.IsDBNull(r.GetOrdinal("CardIssueId")) ? null : r.GetInt64(r.GetOrdinal("CardIssueId"))
     };
 
-    public void Dispose() => _conn.Dispose();
+    public void Dispose()
+    {
+        _disposed = true;
+        _conn.Dispose();
+    }
 }

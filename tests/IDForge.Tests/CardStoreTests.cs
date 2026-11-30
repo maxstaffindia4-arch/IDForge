@@ -77,6 +77,29 @@ public class CardStoreTests : IDisposable
         Assert.Equal(5, items[0].EmployeeId);
     }
 
+    /// <summary>Regression: a connection closed underneath the store (pool
+    /// clears during restore, or an explicit Close) must be reopened by the
+    /// next operation instead of throwing "ExecuteReader can only be called
+    /// when the connection is open".</summary>
+    [Fact]
+    public void Store_Reopens_Closed_Connection_Transparently()
+    {
+        _store.Connection.Close();
+        var emps = _store.AllEmployees();   // would throw before EnsureOpen
+        Assert.NotNull(emps);
+        Assert.Equal(System.Data.ConnectionState.Open, _store.Connection.State);
+    }
+
+    /// <summary>Regression: calls after Dispose fail fast with
+    /// ObjectDisposedException instead of the cryptic connection error that
+    /// fired when the window closed mid-operation.</summary>
+    [Fact]
+    public void Disposed_Store_Throws_ObjectDisposed()
+    {
+        _store.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => _store.AllEmployees());
+    }
+
     public void Dispose()
     {
         _store.Dispose();

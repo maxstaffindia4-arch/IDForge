@@ -157,6 +157,7 @@ public partial class MainWindow : Window
     /// <summary>Persists a row's current state to BatchRows (called on every change).</summary>
     internal void PersistBatchRow(BatchRow row)
     {
+        if (_closed) return;   // window closing — store may already be disposed
         try
         {
             EnsureBatchSession();
@@ -234,7 +235,13 @@ public partial class MainWindow : Window
             row.PrintDate, row.Cutout, t, issueKey,
             Detail: $"Batch row {row.RowId}", RequireNewUid: !isReissue,
             IncludePdf: AppSettings.IncludePdf, PhotoInfo: photoInfo);
-        return await Task.Run(() => new IDForge.Core.Issuing.CardIssuer(_svc.Store, AppSettings.SaveFolder).Issue(req));
+        return await Task.Run(() =>
+        {
+            // Dedicated store — SqliteConnection is not thread-safe and must
+            // never be shared between the UI thread and issue workers.
+            using var store = new CardStore(_svc.DbPath);
+            return new IDForge.Core.Issuing.CardIssuer(store, AppSettings.SaveFolder).Issue(req);
+        });
     }
 
     // ---------------- helpers ----------------
@@ -1763,7 +1770,11 @@ public partial class MainWindow : Window
         try
         {
             var outcome = await Task.Run(() =>
-                new IDForge.Core.Issuing.CardIssuer(_svc.Store, AppSettings.SaveFolder).Issue(req));
+            {
+                using var store = new CardStore(_svc.DbPath);
+                return new IDForge.Core.Issuing.CardIssuer(store, AppSettings.SaveFolder).Issue(req);
+            });
+            if (_closed) return;
             if (!outcome.Success)
             {
                 SetStatus($"Issue failed ({outcome.Step}): {outcome.Error}");
@@ -2242,7 +2253,11 @@ public partial class MainWindow : Window
         try
         {
             var outcome = await Task.Run(() =>
-                new IDForge.Core.Issuing.CardIssuer(_svc.Store, AppSettings.SaveFolder).Issue(req));
+            {
+                using var store = new CardStore(_svc.DbPath);
+                return new IDForge.Core.Issuing.CardIssuer(store, AppSettings.SaveFolder).Issue(req);
+            });
+            if (_closed) return;
             if (!outcome.Success)
             {
                 App.LogCrash(new InvalidOperationException($"Re-issue failed ({outcome.Step}): {outcome.Error}"), notify: false);
@@ -3112,6 +3127,7 @@ public partial class MainWindow : Window
     /// <summary>I-B: normalize the Employee ID to digits when the cell loses focus.</summary>
     private void BatchUid_LostFocus(object sender, RoutedEventArgs e)
     {
+        if (_closed) return;
         if (sender is TextBox tb && tb.DataContext is BatchRow row)
         {
             var n = Core.Uid.Normalize(tb.Text);
@@ -3179,6 +3195,7 @@ public partial class MainWindow : Window
 
     internal void UpdateBatchSummary()
     {
+        if (_closed) return;   // store may be disposed during shutdown
         // H-B: empty rows (no content) don't count toward any tally.
         var active = _batchRows.Where(BatchRowHasContent).ToList();
         int issued = active.Count(r => r.Status == "Issued");
@@ -3279,6 +3296,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void RefreshBatchDerived()
     {
+        if (_closed) return;
         var empCache = new Dictionary<string, IDForge.Core.Data.Employee?>(StringComparer.OrdinalIgnoreCase);
         IDForge.Core.Data.Employee? EmpFor(string uid)
         {
@@ -3591,6 +3609,7 @@ public partial class MainWindow : Window
                 PersistBatchRow(row);   // stable RowId/attempt for the idempotency key
                 var key = $"batchrow:{row.RowId}:attempt:{row.AttemptCount}";
                 var outcome = await IssueBatchRowAsync(row, key);
+                if (_closed) return;
                 if (outcome.Success)
                 {
                     row.Status = "Issued"; row.Error = "";

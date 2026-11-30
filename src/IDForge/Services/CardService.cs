@@ -37,6 +37,9 @@ public sealed class CardService : IDisposable
     }
 
     public static string DefaultDbPath => AppPaths.DbPath;
+    /// <summary>Database file path — used to open short-lived stores on
+    /// background threads so they never share the UI store's connection.</summary>
+    public string DbPath => _dbPath;
 
     /// <summary>Renders a card preview bitmap.</summary>
     public static SKBitmap RenderCard(string name, string blood, string position,
@@ -292,7 +295,17 @@ public sealed class CardService : IDisposable
         if (!File.Exists(backupPath)) throw new FileNotFoundException("Backup not found.", backupPath);
         var safety = BackupDatabase();
         Store.Dispose();
-        CardStore.RestoreFromBackup(backupPath, _dbPath);
+        try
+        {
+            CardStore.RestoreFromBackup(backupPath, _dbPath);
+        }
+        catch
+        {
+            // Restore failed after the old store was disposed — reopen on the
+            // (possibly partially replaced) DB file so the app keeps working.
+            Store = new CardStore(_dbPath);
+            throw;
+        }
         Store = new CardStore(_dbPath);
         Store.LogAudit(null, "restore", $"Restored from {backupPath} (safety copy: {safety})");
         return safety;
