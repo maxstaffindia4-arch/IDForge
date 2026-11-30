@@ -1127,11 +1127,24 @@ public partial class MainWindow : Window
     }
 
     private void UpdateTitle()
-        => Title = _area == "batch"
-            ? $"IDForge — Batch: {BatchDisplayName}" +
-              (_draftPending ? " • saving…" : "")
-            : $"IDForge — {AreaLabel(_area)}" +
-              (_area == "newcard" && _draftPending ? " • saving…" : "");
+    {
+        if (_area != "batch")
+        {
+            Title = $"IDForge — {AreaLabel(_area)}" +
+                (_area == "newcard" && _draftPending ? " • saving…" : "");
+            return;
+        }
+        // Stored batch names already start with "Batch" — strip it so the title
+        // reads "IDForge — Batch: 27/11/2026 20:30", not "Batch: Batch …".
+        var name = BatchDisplayName;
+        if (name.Equals("Batch", StringComparison.OrdinalIgnoreCase))
+            name = "";
+        else if (name.StartsWith("Batch ", StringComparison.OrdinalIgnoreCase))
+            name = name[6..];
+        Title = string.IsNullOrWhiteSpace(name)
+            ? "IDForge — Batch" + (_draftPending ? " • saving…" : "")
+            : $"IDForge — Batch: {name}" + (_draftPending ? " • saving…" : "");
+    }
 
     private static string AreaLabel(string a) => a switch
     {

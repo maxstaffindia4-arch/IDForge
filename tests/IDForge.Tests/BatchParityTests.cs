@@ -274,11 +274,17 @@ public class BatchParityTests
             var win = NewShownBatch(1280, 800);
             try
             {
+                // unnamed batch: no doubled word
+                Assert.DoesNotContain("Batch: Batch", win.Title);
+                AddRow(win, "74000001", "Title Person", "Draft");
+                win.PersistBatchRow(win.BatchRows[0]);
                 Assert.Contains("Batch:", win.Title);
+                Assert.DoesNotContain("Batch: Batch", win.Title);
                 win.ShowArea("newcard");
                 Assert.DoesNotContain("Batch:", win.Title);
                 win.ShowArea("batch");
                 Assert.Contains("Batch:", win.Title);
+                Assert.DoesNotContain("Batch: Batch", win.Title);
             }
             finally { SettleThenClose(win); }
         });
