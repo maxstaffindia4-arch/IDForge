@@ -55,6 +55,18 @@ public class BatchParityTests
         enc.Save(fs);
     }
 
+    private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var c = VisualTreeHelper.GetChild(parent, i);
+            if (c is T t) return t;
+            var r = FindVisualChild<T>(c);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
     private static IEnumerable<DependencyObject> VisualDescendants(DependencyObject root)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
@@ -961,6 +973,82 @@ public class BatchParityTests
                 }
             }
             finally { SettleThenClose(win); }
+        });
+    }
+
+    /// <summary>FIX 3: every header, placeholder, cell value and pill must fit
+    /// its column — measured as rendered text width vs column ActualWidth.</summary>
+    [Fact]
+    public void Batch_Grid_Text_Fits_Columns_At_1280_And_1100()
+    {
+        WpfSta.Run(() =>
+        {
+            foreach (var (w, h) in new[] { (1280, 800), (1100, 700) })
+            {
+                var win = NewShownBatch(w, h);
+                var row = AddRow(win, "75000032", "Fit Person", "NeedsReview");
+                win.UpdateLayout();
+                try
+                {
+                    var dg = Find<DataGrid>(win, "DgBatch");
+                    var failures = new List<string>();
+
+                    // Headers: desired text width + 16 px header padding <= column width.
+                    var headers = VisualDescendants(dg).OfType<DataGridColumnHeader>().ToList();
+                    foreach (var col in dg.Columns)
+                    {
+                        var hd = headers.FirstOrDefault(x => Equals(x.Column, col));
+                        if (hd == null) continue;
+                        var tb = VisualDescendants(hd).OfType<TextBlock>().FirstOrDefault();
+                        if (tb == null || string.IsNullOrEmpty(col.Header?.ToString())) continue;
+                        tb.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                        if (tb.DesiredSize.Width + 16 > col.ActualWidth + 0.5)
+                            failures.Add($"{w}px header '{col.Header}' needs {tb.DesiredSize.Width + 16:F0} > {col.ActualWidth:F0}");
+                    }
+
+                    var drow = dg.ItemContainerGenerator.ContainerFromIndex(0) as DataGridRow;
+                    Assert.NotNull(drow);
+                    foreach (var cell in VisualDescendants(drow!).OfType<DataGridCell>())
+                    {
+                        var inner = cell.ActualWidth - 8;   // BatchCell Padding 4,0
+                        foreach (var tb in VisualDescendants(cell).OfType<TextBlock>()
+                                     .Where(t => t.Visibility == Visibility.Visible && t.Text.Length > 0))
+                        {
+                            if (tb.TextTrimming == TextTrimming.CharacterEllipsis) continue; // Message col trims by design
+                            tb.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                            // pill text sits inside a padded Border; measure its parent border too
+                            var avail = inner;
+                            if (tb.Parent is StackPanel sp && sp.Parent is Border pill)
+                                avail = inner - pill.Padding.Left - pill.Padding.Right - pill.BorderThickness.Left - pill.BorderThickness.Right
+                                        - (pill.Parent is Border ? 0 : 0);
+                            if (tb.DesiredSize.Width > avail + 0.5)
+                                failures.Add($"{w}px '{cell.Column.Header}' text '{tb.Text}' needs {tb.DesiredSize.Width:F0} > {avail:F0}");
+                        }
+                        foreach (var tx in VisualDescendants(cell).OfType<TextBox>())
+                        {
+                            var ft = new FormattedText(tx.Text, System.Globalization.CultureInfo.CurrentCulture,
+                                FlowDirection.LeftToRight, new Typeface(tx.FontFamily, tx.FontStyle, tx.FontWeight, tx.FontStretch),
+                                tx.FontSize, Brushes.Black, 1.0);
+                            var need = ft.Width + tx.Padding.Left + tx.Padding.Right + 2; // + border
+                            if (need > inner + 0.5)
+                                failures.Add($"{w}px '{cell.Column.Header}' input '{tx.Text}' needs {need:F0} > {inner:F0}");
+                        }
+                        foreach (var cb in VisualDescendants(cell).OfType<ComboBox>())
+                        {
+                            cb.ApplyTemplate();
+                            var cp = FindVisualChild<ContentPresenter>(cb);
+                            if (cp == null || cb.SelectedItem == null) continue;
+                            cp.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                            // combo reserves ~38 px for padding+arrow inside the cell
+                            var need = cp.DesiredSize.Width + 38;
+                            if (need > inner + 0.5)
+                                failures.Add($"{w}px '{cell.Column.Header}' combo '{cb.SelectedItem}' needs {need:F0} > {inner:F0}");
+                        }
+                    }
+                    Assert.True(failures.Count == 0, string.Join("\n", failures));
+                }
+                finally { SettleThenClose(win); }
+            }
         });
     }
 
