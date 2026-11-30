@@ -1218,6 +1218,7 @@ public partial class MainWindow : Window
         UpdateStatusBar();
         UpdateUidStatus();      // re-checks the UID and clears _uidDuplicate
         UpdateFooterChips();
+        UpdateBackupStorageInfo();
     }
 
     private void UpdateBatchBadge()
@@ -1470,14 +1471,24 @@ public partial class MainWindow : Window
     /// </summary>
     public string BackupNow()
     {
-        var path = _svc.BackupDatabase();
+        // One backup format everywhere: .idbackup zip with photos + card
+        // images, written to the backup folder without a file dialog.
+        string path;
+        var i = 0;
+        do
+        {
+            path = Path.Combine(_svc.BackupDir,
+                $"idforge_{DateTime.Now:yyyyMMdd_HHmmss}{(i == 0 ? "" : $"_{i}")}.idbackup");
+            i++;
+        } while (File.Exists(path));
+        var info = _svc.BackupToFile(path,
+            includeCardImages: SetIncludeCards?.IsChecked != false);
         AppSettings.LastBackupAt = DateTime.Now;
         RefreshDataDependentUi();
-        var count = _svc.Store.AllEmployees().Count;
         // FIX 2: file name only (never a bare "0 cards"); the count appears
         // only when there is something to count.
         var msg = $"Backup saved: {Path.GetFileName(path)}" +
-                  (count > 0 ? $" — {count} card{(count == 1 ? "" : "s")}" : "");
+                  (info.RecordCount > 0 ? $" — {info.RecordCount} card{(info.RecordCount == 1 ? "" : "s")}" : "");
         ShowStatusMessage(msg, folderPath: Path.GetDirectoryName(path));
         return msg;
     }
@@ -1542,12 +1553,14 @@ public partial class MainWindow : Window
     /// auto-hides after 6 s; errors persist until closed. When the message
     /// refers to a folder, an "Open folder" link is offered instead of
     /// printing the path as text (FIX 2).</summary>
-    private void ShowStatusMessage(string msg, bool isError = false, string? folderPath = null)
+    private void ShowStatusMessage(string msg, bool isError = false, string? folderPath = null,
+        bool openSettings = false)
     {
         TxtStatusMsg.Text = msg;
         TxtStatusMsg.Foreground = (Brush)FindResource(isError ? "ErrorBrush" : "SuccessBrush");
         _statusMsgFolder = folderPath;
         BtnStatusMsgFolder.Visibility = folderPath != null ? Visibility.Visible : Visibility.Collapsed;
+        BtnStatusMsgSettings.Visibility = openSettings ? Visibility.Visible : Visibility.Collapsed;
         BtnStatusMsgClose.Visibility = isError ? Visibility.Visible : Visibility.Collapsed;
         PnlStatusMsg.Visibility = Visibility.Visible;
         _statusMsgTimer?.Stop();
@@ -1569,6 +1582,8 @@ public partial class MainWindow : Window
         }
         catch { }
     }
+
+    private void StatusMsgSettings_Click(object sender, RoutedEventArgs e) => ShowArea("settings");
 
     private void StatusMsgClose_Click(object sender, RoutedEventArgs e)
     {
@@ -1607,28 +1622,29 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>Test hook: replaces the "output folder missing" prompt.
-    /// Args: owner, path — returns true when the user chose to open Settings.</summary>
-    internal static Func<Window, string, bool>? OutputFolderPrompt;
-
     /// <summary>
-    /// H-C: issuing never asks for a folder — cards go to Settings "Save cards
-    /// to". If that folder is missing or not writable, block BEFORE anything is
-    /// written (no files, no Records entry) and offer to open Settings.
+    /// Issuing never asks for a folder — cards go to Settings "Save cards
+    /// to". A missing folder is created on first issue; only when it cannot
+    /// be created (or written to) is the issue blocked BEFORE anything is
+    /// written, with the reason in the status bar and an Open Settings link.
     /// </summary>
     internal bool EnsureIssueOutputFolder(Window owner)
     {
         var dir = AppSettings.SaveFolder;
         if (IsWritableDir(dir)) return true;
-        var open = OutputFolderPrompt?.Invoke(owner, dir) ?? ShowOutputFolderMissing(owner, dir);
-        if (open) ShowArea("settings");
+        string? reason = null;
+        try
+        {
+            Directory.CreateDirectory(dir);
+            if (IsWritableDir(dir)) return true;
+            reason = "the folder is not writable";
+        }
+        catch (Exception ex) { reason = ex.Message; }
+        ShowStatusMessage(
+            $"Cannot save cards to {dir}: {reason}.",
+            isError: true, openSettings: true);
         return false;
     }
-
-    private static bool ShowOutputFolderMissing(Window owner, string dir)
-        => IDForge.Dialogs.AppDialog.Confirm(owner, "Output folder",
-            Messages.OutputFolderMissingHeading, Messages.OutputFolderMissingBody(dir),
-            Messages.OutputFolderMissingConfirm);
 
     private static bool IsWritableDir(string dir)
     {
@@ -2656,6 +2672,46 @@ public partial class MainWindow : Window
         { FileName = dir, UseShellExecute = true });
     }
 
+    /// <summary>Settings backup panel: folder path, file count, total size.</summary>
+    private void UpdateBackupStorageInfo()
+    {
+        if (TxtBackupStorage == null) return;
+        var (dir, count, bytes) = _svc.BackupStorageStats();
+        TxtBackupStorage.Text = $"Folder: {dir} — {count} file{(count == 1 ? "" : "s")}, {bytes / 1048576.0:F1} MB";
+    }
+
+    /// <summary>FIX 4: lists every backup file the cleanup would delete
+    /// (everything except the newest 3 full .idbackup files), shows the size
+    /// it frees, and deletes only after confirmation.</summary>
+    private void DeleteOldBackups_Click(object sender, RoutedEventArgs e)
+    {
+        var (delete, keep) = _svc.PlanBackupCleanup();
+        if (delete.Count == 0)
+        {
+            IDForge.Dialogs.AppDialog.Info(this, "Backups", "Nothing to delete",
+                $"All {keep.Count} backup file{(keep.Count == 1 ? "" : "s")} are kept.");
+            return;
+        }
+        var freed = delete.Sum(f => f.Bytes);
+        var lines = delete
+            .OrderByDescending(f => f.Modified)
+            .Select(f => $"{f.Modified:dd/MM/yyyy HH:mm}  {f.Bytes / 1024.0,8:F0} KB  {f.Name}")
+            .ToList();
+        if (lines.Count > 40) lines = lines.Take(40).ToList();
+        var body = $"These {delete.Count} file{(delete.Count == 1 ? "" : "s")} " +
+            $"({freed / 1048576.0:F1} MB) will be permanently deleted.\n" +
+            $"The newest {keep.Count} full backup{(keep.Count == 1 ? "" : "s")} are kept.\n\n" +
+            string.Join("\n", lines) +
+            (delete.Count > 40 ? $"\n… and {delete.Count - 40} more" : "");
+        var ok = IDForge.Dialogs.AppDialog.Confirm(this, "Delete old backups",
+            "Delete old backup files?", body, "Delete", destructive: true);
+        if (!ok) return;
+        var n = _svc.DeleteOldBackups();
+        UpdateBackupStorageInfo();
+        ShowStatusMessage($"Deleted {n} old backup file{(n == 1 ? "" : "s")} — freed {freed / 1048576.0:F1} MB",
+            folderPath: _svc.BackupDir);
+    }
+
     private void BackupDb_Click(object sender, RoutedEventArgs e) => BackupToFileCore();
 
     private void RestoreDb_Click(object sender, RoutedEventArgs e) => RestoreFromFileCore();
@@ -2676,7 +2732,7 @@ public partial class MainWindow : Window
         if (!ok) return;
         try
         {
-            var backup = _svc.BackupDatabase();
+            var backup = _svc.CreateSafetyBackup("before-clear-all");
             _svc.Store.ClearAll();
             _svc.Store.LogAudit(null, "clear-all", $"Deleted all records by {Environment.UserName}; backup: {backup}");
             ShowStatusMessage($"All records deleted — backup: {Path.GetFileName(backup)}",
@@ -3063,9 +3119,12 @@ public partial class MainWindow : Window
         }).ToList();
     }
 
+    /// <summary>Test hook: replaces Clipboard.GetText for paste-rows.</summary>
+    internal static Func<string?>? ClipboardTextOverride;
+
     private void BatchPaste_Click(object sender, RoutedEventArgs e)
     {
-        var text = Clipboard.GetText();
+        var text = ClipboardTextOverride?.Invoke() ?? Clipboard.GetText();
         if (string.IsNullOrWhiteSpace(text))
         { IDForge.Dialogs.AppDialog.Info(this, "Paste rows", "Clipboard is empty",
             "Copy rows (name, ID, position…) to the clipboard first."); return; }

@@ -133,6 +133,164 @@ public static class IdBackup
         finally { try { File.Delete(tmp); } catch { } }
     }
 
+    /// <summary>
+    /// Checks a backup for completeness BEFORE anything is replaced.
+    /// Returns a list of human-readable problems; empty means safe to restore.
+    /// liveDbPath is the current database (its photo references would be
+    /// orphaned by a photo-less restore); livePhotosDir/liveCardsDir are the
+    /// folders the restore would overwrite.
+    /// </summary>
+    public static List<string> FindRestoreProblems(string path, string liveDbPath,
+        string livePhotosDir, string? liveCardsDir)
+    {
+        var problems = new List<string>();
+        var m = ReadManifest(path);
+        var photoEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var cardEntries = new List<string>();
+        var tmp = Path.Combine(Path.GetTempPath(), $"idforge_ck_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tmp);
+        try
+        {
+            using (var zip = ZipFile.OpenRead(path))
+            {
+                foreach (var e in zip.Entries)
+                {
+                    if (e.FullName.StartsWith(PhotosPrefix, StringComparison.OrdinalIgnoreCase))
+                        photoEntries.Add(e.FullName[PhotosPrefix.Length..]);
+                    else if (e.FullName.StartsWith(CardsPrefix, StringComparison.OrdinalIgnoreCase))
+                        cardEntries.Add(e.FullName);
+                }
+                var dbEntry = zip.GetEntry(DbEntry);
+                if (dbEntry != null)
+                {
+                    var snapDb = Path.Combine(tmp, "idcard.db");
+                    dbEntry.ExtractToFile(snapDb, overwrite: true);
+                    CheckSnapshotPhotos(snapDb, livePhotosDir, photoEntries, problems);
+                }
+            }
+
+            // PhotoCount == 0 while the LIVE db still references photos: the
+            // restore would delete the whole photos folder and orphan them.
+            if (m.PhotoCount == 0)
+            {
+                var liveRefs = CountPhotoReferences(liveDbPath);
+                if (liveRefs > 0)
+                    problems.Insert(0,
+                        $"This backup contains no photos, but the current database " +
+                        $"references {liveRefs} photo file{(liveRefs == 1 ? "" : "s")}. " +
+                        "Restoring would erase them.");
+            }
+
+            // Card images: flag claims them but the zip has none while the live
+            // card folder does — restoring would leave the folder without the
+            // files this backup was supposed to carry.
+            if (m.IncludeCardImages && cardEntries.Count == 0
+                && !string.IsNullOrEmpty(liveCardsDir) && Directory.Exists(liveCardsDir))
+            {
+                var liveCards = Directory.GetFiles(liveCardsDir, "*.png", SearchOption.TopDirectoryOnly)
+                    .Concat(Directory.GetFiles(liveCardsDir, "*.pdf", SearchOption.TopDirectoryOnly))
+                    .Count();
+                if (liveCards > 0)
+                    problems.Add(
+                        $"This backup claims to include card images but contains none, " +
+                        $"while {liveCards} card file{(liveCards == 1 ? "" : "s")} exist in the card folder.");
+            }
+            if (cardEntries.Count != m.CardImageCount)
+                problems.Add(
+                    $"Manifest lists {m.CardImageCount} card image{(m.CardImageCount == 1 ? "" : "s")} " +
+                    $"but the archive contains {cardEntries.Count}.");
+        }
+        finally { try { Directory.Delete(tmp, recursive: true); } catch { } }
+        return problems;
+    }
+
+    /// <summary>Non-null photo references across Employees, CardIssues and
+    /// BatchRows cutouts. BatchRows.PhotoPath is the user's source file (never
+    /// inside the photo cache) so it is not counted.</summary>
+    private static int CountPhotoReferences(string dbPath)
+    {
+        try
+        {
+            using var c = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly");
+            c.Open();
+            var n = 0;
+            foreach (var sql in new[]
+            {
+                "SELECT COUNT(*) FROM Employees WHERE PhotoPath IS NOT NULL AND PhotoPath <> ''",
+                "SELECT COUNT(*) FROM CardIssues WHERE PhotoCutoutPath IS NOT NULL OR PhotoOriginalPath IS NOT NULL",
+                "SELECT COUNT(*) FROM BatchRows WHERE CutoutPath IS NOT NULL AND CutoutPath <> ''"
+            })
+            {
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = sql;
+                n += Convert.ToInt32(cmd.ExecuteScalar());
+            }
+            return n;
+        }
+        catch { return 0; }
+    }
+
+    /// <summary>Verifies every photo the snapshot DB references exists inside
+    /// the archive's photos/ tree. Absolute paths are matched by their path
+    /// relative to the live photos dir; DB-relative paths (issues/…) are used
+    /// as-is; anything else is matched by file name.</summary>
+    private static void CheckSnapshotPhotos(string snapDb, string livePhotosDir,
+        HashSet<string> photoEntries, List<string> problems)
+    {
+        var missing = new List<string>();
+        try
+        {
+            using var c = new SqliteConnection($"Data Source={snapDb};Mode=ReadOnly");
+            c.Open();
+            var paths = new List<string?>();
+            foreach (var sql in new[]
+            {
+                "SELECT PhotoPath FROM Employees WHERE PhotoPath IS NOT NULL AND PhotoPath <> ''",
+                "SELECT PhotoCutoutPath FROM CardIssues WHERE PhotoCutoutPath IS NOT NULL AND PhotoCutoutPath <> ''",
+                "SELECT PhotoOriginalPath FROM CardIssues WHERE PhotoOriginalPath IS NOT NULL AND PhotoOriginalPath <> ''",
+                "SELECT CutoutPath FROM BatchRows WHERE CutoutPath IS NOT NULL AND CutoutPath <> ''"
+            })
+            {
+                try
+                {
+                    using var cmd = c.CreateCommand();
+                    cmd.CommandText = sql;
+                    using var r = cmd.ExecuteReader();
+                    while (r.Read()) paths.Add(r.IsDBNull(0) ? null : r.GetString(0));
+                }
+                catch { /* table/column may not exist in older snapshots */ }
+            }
+            var photosRoot = Path.GetFullPath(livePhotosDir)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            foreach (var p in paths.Where(p => !string.IsNullOrWhiteSpace(p)))
+            {
+                var rel = ResolvePhotoRel(p!, photosRoot);
+                if (rel == null) continue;    // external file — not expected in zip
+                if (!photoEntries.Contains(rel.Replace('\\', '/')))
+                    missing.Add(p!);
+            }
+        }
+        catch { return; }
+        foreach (var p in missing.Take(10))
+            problems.Add($"Backup is missing photo file '{Path.GetFileName(p)}' referenced by the database.");
+        if (missing.Count > 10)
+            problems.Add($"…and {missing.Count - 10} more missing photo files.");
+    }
+
+    /// <summary>Maps a DB photo path to its path relative to the photos dir.
+    /// Returns null for files outside the photos dir (user source files that
+    /// are never stored in the archive).</summary>
+    private static string? ResolvePhotoRel(string path, string photosRoot)
+    {
+        var p = path.Replace('/', Path.DirectorySeparatorChar);
+        if (!Path.IsPathRooted(p))
+            return p;   // DB-relative (e.g. issues/UID_v1/cutout.webp)
+        var full = Path.GetFullPath(p);
+        if (full.StartsWith(photosRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            return Path.GetRelativePath(photosRoot, full);
+        return null;
+    }
+
     /// <summary>Reads and validates the manifest. Throws on invalid files.</summary>
     public static Info Inspect(string path)
     {

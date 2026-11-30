@@ -16,6 +16,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="IDForge" />
+    <InternalsVisibleTo Include="IDForge.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="..\..\assets\**\*" Link="assets\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Controls;
 using IDForge;
 
 namespace IDForge.Tests;
@@ -33,25 +34,22 @@ public class FixHPartCTests
     }
 
     [Fact]
-    public void Missing_Output_Folder_Blocks_Before_Any_Write()
+    public void Missing_Output_Folder_Is_Created_On_Issue()
     {
         WpfSta.Run(() =>
         {
             var win = FixPassTests.NewWindow();
-            var missing = Path.Combine(Path.GetTempPath(), "idforge-no-such-dir-" + Guid.NewGuid().ToString("N"));
+            var missing = Path.Combine(Path.GetTempPath(), "idforge-no-such-dir-" + Guid.NewGuid().ToString("N"), "cards");
             var old = AppSettings.SaveFolder;
-            var prompted = false;
-            MainWindow.OutputFolderPrompt = (_, _) => { prompted = true; return false; };
             try
             {
-                // Point Settings at a folder that does not exist.
+                // Point Settings at a folder that does not exist — issue creates it.
                 typeof(AppSettings).GetProperty("SaveFolder")!
                     .SetValue(null, missing);
                 Assert.False(Directory.Exists(missing));
 
-                Assert.False(win.EnsureIssueOutputFolder(win));
-                Assert.True(prompted, "missing-folder prompt was not shown");
-                Assert.False(Directory.Exists(missing), "block must not create the folder");
+                Assert.True(win.EnsureIssueOutputFolder(win));
+                Assert.True(Directory.Exists(missing), "missing folder must be created");
 
                 // A writable folder passes silently.
                 var good = Path.Combine(Path.GetTempPath(), "idforge-out-" + Guid.NewGuid().ToString("N"));
@@ -61,9 +59,36 @@ public class FixHPartCTests
             }
             finally
             {
-                MainWindow.OutputFolderPrompt = null;
                 typeof(AppSettings).GetProperty("SaveFolder")!.SetValue(null, old);
-                try { Directory.Delete(missing, true); } catch { }
+                try { Directory.Delete(Path.GetDirectoryName(missing)!, true); } catch { }
+                win.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Unwritable_Output_Folder_Blocks_Issue_With_Settings_Link()
+    {
+        WpfSta.Run(() =>
+        {
+            var win = FixPassTests.NewWindow();
+            // A path that is an existing FILE can never become a directory.
+            var blocker = Path.Combine(Path.GetTempPath(), "idforge-blocker-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(blocker, "x");
+            var old = AppSettings.SaveFolder;
+            try
+            {
+                typeof(AppSettings).GetProperty("SaveFolder")!.SetValue(null, blocker);
+                Assert.False(win.EnsureIssueOutputFolder(win));
+                var msg = (TextBlock)win.FindName("TxtStatusMsg")!;
+                Assert.Contains("Cannot save cards", msg.Text);
+                var link = (Button)win.FindName("BtnStatusMsgSettings")!;
+                Assert.Equal(Visibility.Visible, link.Visibility);
+            }
+            finally
+            {
+                typeof(AppSettings).GetProperty("SaveFolder")!.SetValue(null, old);
+                File.Delete(blocker);
                 win.Close();
             }
         });

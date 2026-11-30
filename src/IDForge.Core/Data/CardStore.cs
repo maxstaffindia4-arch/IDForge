@@ -447,8 +447,9 @@ public sealed class CardStore : IDisposable
         LogAudit(null, "clear-all", "All records deleted");
     }
 
-    /// <summary>Consistent snapshot via VACUUM INTO. Returns destination path.</summary>
-    public string BackupTo(string destPath)
+    /// <summary>Consistent snapshot via VACUUM INTO. Returns destination path.
+    /// Internal: user-facing backups go through IdBackup (.idbackup).</summary>
+    internal string BackupTo(string destPath)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
         using var cmd = Conn.CreateCommand();

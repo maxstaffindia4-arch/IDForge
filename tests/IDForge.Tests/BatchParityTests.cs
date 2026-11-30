@@ -431,11 +431,16 @@ public class BatchParityTests
                     System.Windows.Input.ModifierKeys.Control));
                 Assert.Equal(before + 2, win.BatchRows.Count);
 
-                // Ctrl+V with empty clipboard shows info, not crash — give it rows
-                System.Windows.Clipboard.SetText("Paste Name,JE,77000099,O+,Permanent,01/12/2026");
-                Assert.True(win.TryHandleShortcut(System.Windows.Input.Key.V,
-                    System.Windows.Input.ModifierKeys.Control));
-                Assert.Equal(before + 3, win.BatchRows.Count);
+                // Ctrl+V pastes rows — drive the clipboard seam directly since
+                // the OS clipboard can be locked by other apps.
+                MainWindow.ClipboardTextOverride = () => "Paste Name,JE,77000099,O+,Permanent,01/12/2026";
+                try
+                {
+                    Assert.True(win.TryHandleShortcut(System.Windows.Input.Key.V,
+                        System.Windows.Input.ModifierKeys.Control));
+                    Assert.Equal(before + 3, win.BatchRows.Count);
+                }
+                finally { MainWindow.ClipboardTextOverride = null; }
             }
             finally { SettleThenClose(win); }
         });

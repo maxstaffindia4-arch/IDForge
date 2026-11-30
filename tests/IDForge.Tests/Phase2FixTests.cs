@@ -136,7 +136,7 @@ public class Phase2FixTests
                 void AssertBackupMsg(string m)
                 {
                     // FIX 2: file name, count only when above zero.
-                    Assert.Matches(@"^Backup saved: idcard_\d{8}_\d{6}.*\.db( — \d+ cards?)?$", m);
+                    Assert.Matches(@"^Backup saved: idforge_\d{8}_\d{6}.*\.idbackup( — \d+ cards?)?$", m);
                 }
 
                 // Ctrl+B

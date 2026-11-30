@@ -269,7 +269,9 @@ public sealed class CardService : IDisposable
 
     // ---------- records management ----------
 
-    public string BackupDir => AppPaths.BackupsDir;
+    /// <summary>Test seam: redirect the backup folder.</summary>
+    internal string? BackupDirOverride;
+    public string BackupDir => BackupDirOverride ?? AppPaths.BackupsDir;
 
     /// <summary>Consistent snapshot via VACUUM INTO. Returns backup path.</summary>
     public string BackupDatabase()
@@ -330,13 +332,71 @@ public sealed class CardService : IDisposable
     public IdBackup.Info InspectBackupFile(string path)
         => IdBackup.Validate(path, IdBackup.SchemaVersion(_dbPath));
 
-    /// <summary>Automatic safety .idbackup into the internal backups folder.</summary>
-    public string CreateAutoBackupFile()
+    /// <summary>Automatic safety .idbackup into backups\safety\ — kept apart
+    /// from the user's own backups so the folder stays readable.</summary>
+    public string CreateSafetyBackup(string tag)
     {
-        var path = Path.Combine(BackupDir,
-            $"idforge_auto_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}.idbackup");
+        var dir = Path.Combine(BackupDir, "safety");
+        Directory.CreateDirectory(dir);
+        string path;
+        var i = 0;
+        do
+        {
+            path = Path.Combine(dir,
+                $"{tag}_{DateTime.Now:yyyyMMdd_HHmmss}{(i == 0 ? "" : $"_{i}")}.idbackup");
+            i++;
+        } while (File.Exists(path));
         BackupToFile(path, includeCardImages: true);
         return path;
+    }
+
+    /// <summary>Stats for the Settings backup panel: folder, file count, size.</summary>
+    public (string Dir, int FileCount, long Bytes) BackupStorageStats()
+    {
+        var dir = BackupDir;
+        if (!Directory.Exists(dir)) return (dir, 0, 0);
+        long bytes = 0; var count = 0;
+        foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+        { count++; try { bytes += new FileInfo(f).Length; } catch { } }
+        return (dir, count, bytes);
+    }
+
+    /// <summary>A backup file the cleanup would delete, with display info.</summary>
+    public sealed record BackupFileInfo(string Path, string Name, long Bytes, DateTime Modified);
+
+    /// <summary>Files "Delete old backups" would remove: everything under the
+    /// backup folder except the newest 3 full .idbackup files in the root.</summary>
+    public (List<BackupFileInfo> Delete, List<BackupFileInfo> Keep) PlanBackupCleanup()
+    {
+        var dir = BackupDir;
+        var all = new List<BackupFileInfo>();
+        if (Directory.Exists(dir))
+            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+            {
+                var fi = new FileInfo(f);
+                all.Add(new BackupFileInfo(f, Path.GetRelativePath(dir, f), fi.Length, fi.LastWriteTime));
+            }
+        // "Full" backups live in the root and are not auto/safety snapshots.
+        var keepCandidates = all
+            .Where(f => !f.Name.Contains(Path.DirectorySeparatorChar)
+                && f.Name.EndsWith(".idbackup", StringComparison.OrdinalIgnoreCase)
+                && !f.Name.StartsWith("idforge_auto_", StringComparison.OrdinalIgnoreCase)
+                && !f.Name.StartsWith("before-", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(f => f.Modified).Take(3).ToList();
+        var keepPaths = new HashSet<string>(keepCandidates.Select(f => f.Path), StringComparer.OrdinalIgnoreCase);
+        return (all.Where(f => !keepPaths.Contains(f.Path)).ToList(), keepCandidates);
+    }
+
+    /// <summary>Deletes the files PlanBackupCleanup marked for removal.</summary>
+    public int DeleteOldBackups()
+    {
+        var (delete, _) = PlanBackupCleanup();
+        var n = 0;
+        foreach (var f in delete)
+        {
+            try { File.Delete(f.Path); n++; } catch { }
+        }
+        return n;
     }
 
     /// <summary>
@@ -346,7 +406,15 @@ public sealed class CardService : IDisposable
     public IdBackup.Info RestoreFromFile(string path)
     {
         var schema = IdBackup.SchemaVersion(_dbPath);
-        var safety = CreateAutoBackupFile();
+        // Safety snapshot first — even a refused restore leaves one behind.
+        var safety = CreateSafetyBackup("before-restore");
+        // Refuse backups that would lose photos or card files (FIX 2).
+        var problems = IdBackup.FindRestoreProblems(path, _dbPath,
+            EffectivePhotosDir, EffectiveCardsDir);
+        if (problems.Count > 0)
+            throw new InvalidDataException(
+                "Backup is incomplete — nothing was changed:\n\n" +
+                string.Join("\n", problems.Select(p => "• " + p)));
         Store.Dispose();
         IdBackup.Info info;
         try
