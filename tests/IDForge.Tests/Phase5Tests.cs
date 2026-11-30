@@ -418,6 +418,49 @@ public class Phase5Tests
 
     // ---------- helpers ----------
 
+    /// <summary>
+    /// Regression: rapid nudge clicks while UpdatePreviewAsync renders used to
+    /// read row.WindowImage on a background thread while Recompose disposed it —
+    /// a native SkiaSharp use-after-free. Now the preview clones under the lock.
+    /// </summary>
+    [Fact]
+    public async Task Review_Rapid_Nudge_While_Preview_Renders_Does_Not_Crash()
+    {
+        await WpfSta.RunAsync(async () =>
+        {
+            var w = FixPassTests.NewWindow();
+            var row = Row("80000991", "Nudge Person", "NeedsReview", 991);
+            row.Position = "JE";
+            row.Contract = "Permanent";
+            row.PrintDateText = "2026-12-01";
+            using var cut = new SkiaSharp.SKBitmap(220, 264);
+            cut.Erase(SkiaSharp.SKColors.SteelBlue);
+            row.Cutout = cut.Copy();
+            row.AutoTransform = new IDForge.Core.Photo.WindowTransform(1f, 0f, 0f);
+            var win = NewReview(w, row);
+            try
+            {
+                for (var i = 0; i < 40; i++)
+                {
+                    var preview = win.UpdatePreviewForTest();
+                    win.NudgeForTest(4, -3);
+                    win.NudgeForTest(4, -3);
+                    await preview;
+                }
+                Assert.True(row.OffsetX != 0 || row.OffsetY != 0,
+                    "nudges should have moved the photo offsets");
+                Assert.NotNull(row.WindowImage);
+            }
+            finally
+            {
+                row.Cutout?.Dispose();
+                row.WindowImage?.Dispose();
+                win.Close();
+                w.Close();
+            }
+        });
+    }
+
     private static DependencyObject? FindName(DependencyObject root, string name)
     {
         foreach (var child in System.Windows.LogicalTreeHelper.GetChildren(root))

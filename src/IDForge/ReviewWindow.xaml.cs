@@ -91,6 +91,10 @@ public partial class ReviewWindow : Window
 
     internal BatchRow? CurrentForTest => _current;
 
+    /// <summary>Test seams: drive the nudge path and preview render directly.</summary>
+    internal void NudgeForTest(int dx, int dy) => PosPanel_Nudge(dx, dy);
+    internal Task UpdatePreviewForTest() => UpdatePreviewAsync();
+
     private bool FilterRow(object obj)
     {
         if (obj is not BatchRow r) return false;
@@ -287,7 +291,7 @@ public partial class ReviewWindow : Window
 
     private async Task EnsureRowPhotoCoreAsync(BatchRow row)
     {
-        if (row.Cutout != null) { Recompose(row); SchedulePreview(); return; }
+        if (row.Cutout != null) { lock (_photoLock) { Recompose(row); } SchedulePreview(); return; }
         if (row.CutoutPath != null && File.Exists(row.CutoutPath))
         {
             var bmp = SKBitmap.Decode(row.CutoutPath);
@@ -469,11 +473,17 @@ public partial class ReviewWindow : Window
         {
             (pixels, pw, ph) = await Task.Run(() =>
             {
+                // Clone under the lock: the UI thread may dispose
+                // row.WindowImage in Recompose while we render — a shared
+                // reference here is a native SkiaSharp use-after-free.
                 SKBitmap? win;
-                lock (_photoLock) { win = row.WindowImage; }
-                using var card = CardService.RenderCard(f.Name, f.Blood, f.Position,
-                    f.Uid, f.Contract, f.PrintDate, win);
-                return (card.GetPixelSpan().ToArray(), card.Width, card.Height);
+                lock (_photoLock) { win = row.WindowImage?.Copy(); }
+                using (win)
+                {
+                    using var card = CardService.RenderCard(f.Name, f.Blood, f.Position,
+                        f.Uid, f.Contract, f.PrintDate, win);
+                    return (card.GetPixelSpan().ToArray(), card.Width, card.Height);
+                }
             });
         }
         catch (Exception ex)
