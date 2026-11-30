@@ -102,6 +102,7 @@ public sealed class CardStore : IDisposable
                 Approved INTEGER NOT NULL DEFAULT 0,
                 UpdatedAt TEXT NOT NULL
             );
+            CREATE INDEX IF NOT EXISTS IX_BatchRows_SessionId ON BatchRows(SessionId);
             """);
         // Soft-delete column added later; migrate existing DBs.
         if (!ColumnExists("Employees", "DeletedAt"))
@@ -680,6 +681,51 @@ public sealed class CardStore : IDisposable
                 RowCount = r.GetInt32(r.GetOrdinal("RowCount"))
             });
         return list;
+    }
+
+    /// <summary>Most recent sessions with row counts — the Batches dropdown only
+    /// needs a page of them; the full list lives in Manage batches.</summary>
+    public List<BatchSession> RecentBatchSessionSummaries(int limit = 15)
+    {
+        using var cmd = _conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT s.*, (SELECT COUNT(*) FROM BatchRows br WHERE br.SessionId = s.Id) AS RowCount
+            FROM BatchSessions s ORDER BY s.Id DESC LIMIT $lim
+            """;
+        cmd.Parameters.AddWithValue("$lim", limit);
+        var list = new List<BatchSession>();
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            list.Add(new BatchSession
+            {
+                Id = r.GetInt64(0), Name = r.GetString(1), Status = r.GetString(2),
+                CreatedAt = DateTimeOffset.Parse(r.GetString(3)),
+                RowCount = r.GetInt32(r.GetOrdinal("RowCount"))
+            });
+        }
+        return list;
+    }
+
+    /// <summary>Deletes a saved batch and all its rows (Manage batches window).</summary>
+    public void DeleteBatchSession(long id)
+    {
+        using var tx = _conn.BeginTransaction();
+        using (var cmd = _conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = "DELETE FROM BatchRows WHERE SessionId=$id";
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+        using (var cmd = _conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = "DELETE FROM BatchSessions WHERE Id=$id";
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
     }
 
     /// <summary>Single session by id (any status), for the Batches dropdown.</summary>

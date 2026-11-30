@@ -1158,4 +1158,111 @@ public class BatchParityTests
             finally { SettleThenClose(win); }
         });
     }
+
+    // ---------- FIX 5: batches dropdown + Manage batches ----------
+
+    /// <summary>Creates n sessions directly in the store; returns their ids.</summary>
+    private static List<long> SeedSessions(MainWindow win, int n, string prefix = "Seed")
+    {
+        var ids = new List<long>();
+        for (var i = 0; i < n; i++)
+            ids.Add(win.Svc.Store.CreateBatchSession($"{prefix} {i:000}"));
+        return ids;
+    }
+
+    private static void DeleteSessions(MainWindow win, IEnumerable<long> ids)
+    {
+        foreach (var id in ids) { try { win.Svc.Store.DeleteBatchSession(id); } catch { } }
+    }
+
+    [Fact]
+    public void Batch_Dropdown_Shows_Only_Recent_And_Stays_Fast_With_200()
+    {
+        WpfSta.Run(() =>
+        {
+            var win = NewShownBatch(1280, 800);
+            List<long> ids = new();
+            try
+            {
+                ids = SeedSessions(win, 200);
+
+                // Recency query returns at most the page size, newest first.
+                var recent = win.Svc.Store.RecentBatchSessionSummaries(15);
+                Assert.True(recent.Count <= 15);
+                Assert.Equal(ids[^1], recent[0].Id);   // newest seed is highest id
+
+                // Opening the dropdown builds a bounded menu quickly.
+                var btn = (Button)win.FindName("BtnBatches")!;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                btn.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                sw.Stop();
+                Assert.True(sw.ElapsedMilliseconds < 1000,
+                    $"dropdown took {sw.ElapsedMilliseconds} ms with 200 sessions");
+            }
+            finally
+            {
+                DeleteSessions(win, ids);
+                // close any open context menu
+                foreach (var m in VisualDescendants(win).OfType<ContextMenu>()) m.IsOpen = false;
+                SettleThenClose(win);
+            }
+        });
+    }
+
+    [Fact]
+    public void ManageBatches_Lists_Renames_Deletes_And_Opens()
+    {
+        WpfSta.Run(() =>
+        {
+            var win = NewShownBatch(1280, 800);
+            List<long> ids = new();
+            IDForge.Dialogs.ManageBatchesWindow? dlg = null;
+            try
+            {
+                ids = SeedSessions(win, 3, "Manage");
+                var opened = new List<long>();
+                dlg = new IDForge.Dialogs.ManageBatchesWindow(win, win.Svc.Store,
+                    currentSessionId: 0, onOpen: opened.Add);
+                dlg.Show();
+                dlg.UpdateLayout();
+
+                var grid = (DataGrid)dlg.FindName("DgBatches")!;
+                Assert.True(grid.Items.Count >= 3);
+                // newest first
+                var first = Assert.IsType<IDForge.Dialogs.ManageBatchesWindow.Row>(grid.Items[0]);
+                Assert.Equal(ids[^1], first.Session.Id);
+
+                // rename via the seam
+                IDForge.Dialogs.ManageBatchesWindow.NamePromptOverride =
+                    (_, _, _, _, initial) => initial + " renamed";
+                grid.SelectedIndex = 0;
+                ((Button)dlg.FindName("BtnRename")!).RaiseEvent(
+                    new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal("Manage 002 renamed",
+                    win.Svc.Store.BatchSession(ids[2])!.Name);
+
+                // delete via the seam (confirm -> true); reload dropped selection
+                IDForge.Dialogs.ManageBatchesWindow.ConfirmDeleteOverride = (_, _, _, _, _) => true;
+                grid.SelectedIndex = 0;
+                ((Button)dlg.FindName("BtnDelete")!).RaiseEvent(
+                    new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Null(win.Svc.Store.BatchSession(ids[2]));
+
+                // open via the seam callback
+                grid.SelectedIndex = 0;
+                ((Button)dlg.FindName("BtnOpen")!).RaiseEvent(
+                    new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Single(opened);
+                Assert.False(dlg.IsVisible);   // closed after open
+            }
+            finally
+            {
+                IDForge.Dialogs.ManageBatchesWindow.NamePromptOverride = null;
+                IDForge.Dialogs.ManageBatchesWindow.ConfirmDeleteOverride = null;
+                try { dlg?.Close(); } catch { }
+                DeleteSessions(win, ids);
+                SettleThenClose(win);
+            }
+        });
+    }
 }

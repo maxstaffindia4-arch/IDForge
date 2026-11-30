@@ -2771,7 +2771,7 @@ public partial class MainWindow : Window
     {
         if (sender is not Button btn) return;
         List<IDForge.Core.Data.BatchSession> sessions;
-        try { sessions = _svc.Store.BatchSessionSummaries(); }
+        try { sessions = _svc.Store.RecentBatchSessionSummaries(15); }
         catch (Exception ex) { App.LogCrash(ex, notify: false); return; }
         var menu = new ContextMenu();
         if (sessions.Count == 0)
@@ -2782,7 +2782,8 @@ public partial class MainWindow : Window
         {
             var item = new MenuItem
             {
-                Header = $"{s.Name} — {s.RowCount} row{(s.RowCount == 1 ? "" : "s")} · {s.CreatedAt.LocalDateTime:dd/MM/yyyy HH:mm}",
+                Header = $"{s.Name} — {s.RowCount} row{(s.RowCount == 1 ? "" : "s")} · {s.CreatedAt.LocalDateTime:dd/MM/yyyy HH:mm}" +
+                    (s.Id == _batchSessionId ? "  (current)" : ""),
                 Tag = s.Id,
                 IsEnabled = s.Id != _batchSessionId
             };
@@ -2791,6 +2792,9 @@ public partial class MainWindow : Window
             menu.Items.Add(item);
         }
         menu.Items.Add(new Separator());
+        var manage = new MenuItem { Header = "Manage batches…" };
+        manage.Click += (_, _) => OpenManageBatches();
+        menu.Items.Add(manage);
         var rename = new MenuItem { Header = "Rename batch…" };
         rename.Click += (_, _) => BtnRenameBatch_Click(this, null!);
         menu.Items.Add(rename);
@@ -2800,6 +2804,24 @@ public partial class MainWindow : Window
         menu.PlacementTarget = btn;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
         menu.IsOpen = true;
+    }
+
+    /// <summary>Opens the Manage batches window (full list, rename, delete).</summary>
+    private void OpenManageBatches()
+    {
+        var dlg = new IDForge.Dialogs.ManageBatchesWindow(this, _svc.Store,
+            _batchSessionId, OpenBatchSession, RefreshCurrentBatchName);
+        dlg.ShowDialog();
+        UpdateBatchSummary();
+    }
+
+    /// <summary>Re-reads the current session name after a rename in Manage batches.</summary>
+    private void RefreshCurrentBatchName()
+    {
+        if (_batchSessionId == 0) return;
+        var sess = _svc.Store.BatchSession(_batchSessionId);
+        if (sess != null) _batchSessionName = sess.Name;
+        UpdateBatchSummary();
     }
 
     /// <summary>Loads a saved batch session into the grid (Batches dropdown).</summary>
