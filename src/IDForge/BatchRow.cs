@@ -60,7 +60,26 @@ public sealed class BatchRow : INotifyPropertyChanged
                 PrintDateText = v;
         }
     }
-    public string? PhotoPath { get => _photoPath; set => Set(ref _photoPath, value); }
+    public string? PhotoPath { get => _photoPath; set { Set(ref _photoPath, value); OnPropertyChanged(nameof(PhotoName)); } }
+    /// <summary>File name shown inside the thumbnail preview popover.</summary>
+    public string PhotoName => string.IsNullOrWhiteSpace(_photoPath) ? "" : System.IO.Path.GetFileName(_photoPath);
+    /// <summary>Larger preview image (~320px) for the thumbnail popover.</summary>
+    public ImageSource? Preview { get; private set; }
+    public void SetPreview(ImageSource? src)
+    {
+        if (ReferenceEquals(Preview, src)) return;
+        Preview = src;
+        OnPropertyChanged(nameof(Preview));
+    }
+    /// <summary>Change/remove are blocked while the card is issued or the photo is processing.</summary>
+    public bool PhotoActionsEnabled => Status is not ("Issued" or "Processing");
+    public bool ShowPhotoStatusNote => !PhotoActionsEnabled;
+    public string PhotoStatusNote => Status switch
+    {
+        "Issued" => "Card already issued — the photo is locked.",
+        "Processing" => "Photo is being processed — try again when it finishes.",
+        _ => ""
+    };
     public string? CutoutPath { get => _cutoutPath; set => Set(ref _cutoutPath, value); }
     public bool Approved { get => _approved; set => Set(ref _approved, value); }
     public int AttemptCount { get => _attemptCount; set => Set(ref _attemptCount, value); }
@@ -74,7 +93,7 @@ public sealed class BatchRow : INotifyPropertyChanged
     public double AutoOffsetY { get => _autoOffsetY; set => Set(ref _autoOffsetY, value); }
 
     /// <summary>Draft | NeedsPhoto | Processing | NeedsReview | Approved | Issued | Failed | Skipped</summary>
-    public string Status { get => _status; set { Set(ref _status, value); OnPropertyChanged(nameof(StatusText)); OnPropertyChanged(nameof(StatusIcon)); OnPropertyChanged(nameof(DisplayText)); OnPropertyChanged(nameof(ThumbOpacity)); OnPropertyChanged(nameof(PhotoPlaceholderKind)); OnPropertyChanged(nameof(StatusPillLabel)); OnPropertyChanged(nameof(StatusPillIcon)); OnPropertyChanged(nameof(StatusPillSpinning)); OnPropertyChanged(nameof(StatusPillBg)); OnPropertyChanged(nameof(StatusPillFg)); OnPropertyChanged(nameof(StatusPillBorder)); OnPropertyChanged(nameof(MessageIsError)); OnPropertyChanged(nameof(MessageBrush)); } }
+    public string Status { get => _status; set { Set(ref _status, value); OnPropertyChanged(nameof(StatusText)); OnPropertyChanged(nameof(StatusIcon)); OnPropertyChanged(nameof(DisplayText)); OnPropertyChanged(nameof(ThumbOpacity)); OnPropertyChanged(nameof(PhotoPlaceholderKind)); OnPropertyChanged(nameof(StatusPillLabel)); OnPropertyChanged(nameof(StatusPillIcon)); OnPropertyChanged(nameof(StatusPillSpinning)); OnPropertyChanged(nameof(StatusPillBg)); OnPropertyChanged(nameof(StatusPillFg)); OnPropertyChanged(nameof(StatusPillBorder)); OnPropertyChanged(nameof(MessageIsError)); OnPropertyChanged(nameof(MessageBrush)); OnPropertyChanged(nameof(PhotoActionsEnabled)); OnPropertyChanged(nameof(ShowPhotoStatusNote)); OnPropertyChanged(nameof(PhotoStatusNote)); } }
     public string Error { get => _error; set { Set(ref _error, value); OnPropertyChanged(nameof(StatusText)); OnPropertyChanged(nameof(DisplayText)); OnPropertyChanged(nameof(MessageIsError)); OnPropertyChanged(nameof(MessageBrush)); } }
 
     /// <summary>Status column text: state plus failure reason.</summary>

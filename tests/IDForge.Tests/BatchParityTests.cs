@@ -3,6 +3,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -1263,6 +1264,112 @@ public class BatchParityTests
                 DeleteSessions(win, ids);
                 SettleThenClose(win);
             }
+        });
+    }
+
+    /// <summary>FIX: clicking a populated thumbnail opens the preview popover
+    /// (preview + filename + Change/Remove); issued/processing rows lock the
+    /// actions; RemovePhotoFor clears photo + processed state and persists.</summary>
+    [Fact]
+    public void Batch_Thumb_Popup_Preview_Change_And_Remove()
+    {
+        WpfSta.Run(() =>
+        {
+            var win = NewShownBatch(1280, 800);
+            try
+            {
+                var row = AddRow(win, "78000001", "Thumb Person", "NeedsReview");
+                row.PhotoPath = @"C:\photos\thumb_person.png";
+                using var bmp = new SkiaSharp.SKBitmap(240, 288);
+                using (var canvas = new SkiaSharp.SKCanvas(bmp))
+                    canvas.Clear(new SkiaSharp.SKColor(70, 120, 200));
+                row.Cutout = bmp.Copy();
+                win.UpdateBatchSummary();
+                win.UpdateLayout();
+
+                var dg = (DataGrid)win.FindName("DgBatch")!;
+                var thumb = VisualDescendants(dg).OfType<Border>()
+                    .FirstOrDefault(b => b.Name == "ThumbBorder" && ReferenceEquals(b.DataContext, row));
+                Assert.NotNull(thumb);
+                Assert.True(thumb.IsVisible);
+
+                // Click -> popover opens with preview + filename.
+                thumb.RaiseEvent(new MouseButtonEventArgs(
+                    Mouse.PrimaryDevice, 0, MouseButton.Left)
+                { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                var popup = (Popup?)thumb.FindName("PhotoPopup");
+                Assert.NotNull(popup);
+                Assert.True(popup.IsOpen);
+                var preview = VisualDescendants(popup.Child!).OfType<Image>()
+                    .FirstOrDefault(i => i.Source != null);
+                Assert.NotNull(preview);   // ~larger preview image rendered
+                var nameBlock = VisualDescendants(popup.Child!).OfType<TextBlock>()
+                    .FirstOrDefault(t => t.Text == "thumb_person.png");
+                Assert.NotNull(nameBlock);
+                var buttons = VisualDescendants(popup.Child!).OfType<Button>().ToList();
+                Assert.Equal(2, buttons.Count);
+                Assert.All(buttons, b => Assert.True(b.IsEnabled));
+
+                // Issued rows keep preview but lock change/remove.
+                row.Status = "Issued";
+                Assert.All(buttons, b => Assert.False(b.IsEnabled));
+                var note = VisualDescendants(popup.Child!).OfType<TextBlock>()
+                    .FirstOrDefault(t => t.Text.Contains("locked"));
+                Assert.NotNull(note);
+                popup.IsOpen = false;
+
+                // Back to a workable state and remove the photo.
+                row.Status = "NeedsReview";
+                Assert.True(row.PhotoActionsEnabled);
+                win.RemovePhotoFor(row);
+                Assert.Null(row.PhotoPath);
+                Assert.Null(row.Cutout);
+                Assert.Null(row.WindowImage);
+                Assert.Null(row.CutoutPath);
+                Assert.Null(row.AutoTransform);
+                Assert.Equal(1.0, row.Zoom);
+                Assert.Equal(0, row.OffsetX);
+                Assert.False(row.Approved);
+                Assert.False(row.ShowThumb);   // thumb rebuilt as empty on next refresh
+                Assert.Equal("NeedsPhoto", row.Status);
+                Assert.True(row.RowId != 0);   // persisted
+            }
+            finally { SettleThenClose(win); }
+        });
+    }
+
+    /// <summary>ResetPhotoProcessing clears every processed-photo artefact so a
+    /// replacement photo is re-processed from scratch.</summary>
+    [Fact]
+    public void Batch_ResetPhotoProcessing_Clears_All_Photo_State()
+    {
+        WpfSta.Run(() =>
+        {
+            var row = new BatchRow
+            {
+                Uid = "78000002", Name = "Reset Person", Status = "NeedsReview",
+                PhotoPath = @"C:\photos\old.png", Approved = true,
+                Zoom = 2.5, OffsetX = 30, OffsetY = -20
+            };
+            using var cut = new SkiaSharp.SKBitmap(100, 100);
+            using var win2 = new SkiaSharp.SKBitmap(100, 100);
+            row.Cutout = cut.Copy();
+            row.WindowImage = win2.Copy();
+            row.CutoutPath = @"C:\cache\cut.png";
+            row.AutoTransform = new IDForge.Core.Photo.WindowTransform(1.5f, 4, 5);
+            row.ThumbKey = (row.PhotoPath, row.CutoutPath, row.WindowImage, row.Cutout);
+            MainWindow.ResetPhotoProcessing(row);
+            Assert.Null(row.Cutout);
+            Assert.Null(row.WindowImage);
+            Assert.Null(row.CutoutPath);
+            Assert.Null(row.AutoTransform);
+            Assert.Equal(1.0, row.Zoom);
+            Assert.Equal(0, row.OffsetX);
+            Assert.Equal(0, row.OffsetY);
+            Assert.False(row.Approved);
+            Assert.Null(row.ThumbKey);
+            Assert.Equal(@"C:\photos\old.png", row.PhotoPath);   // path kept — caller decides
         });
     }
 }

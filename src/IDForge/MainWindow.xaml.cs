@@ -2938,12 +2938,74 @@ public partial class MainWindow : Window
             OpenPhotoPickerFor(row);
     }
 
+    /// <summary>Thumbnail click toggles the preview/change/remove popover.</summary>
+    private void BatchThumb_Click(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not FrameworkElement el || el.DataContext is not BatchRow) return;
+        // The Popup is a sibling of the thumb Border inside the same cell grid.
+        // ElementName bindings don't resolve inside DataTemplates, so the
+        // placement target is assigned here instead.
+        if (el.Parent is Panel cell && cell.Children.OfType<Popup>().FirstOrDefault() is { } popup)
+        {
+            popup.PlacementTarget = el;   // re-assign: DataGrid recycles row containers
+            // Defer past the MouseLeftButtonUp dispatch — a StaysOpen=false popup
+            // opened mid-event is immediately dismissed as an outside click.
+            Dispatcher.BeginInvoke(() => popup.IsOpen = !popup.IsOpen);
+        }
+    }
+
+    private void PopupChangePhoto_Click(object sender, RoutedEventArgs e)
+    {
+        ClosePhotoPopup(sender);
+        if ((sender as FrameworkElement)?.DataContext is BatchRow row)
+            OpenPhotoPickerFor(row);
+    }
+
+    private void PopupRemovePhoto_Click(object sender, RoutedEventArgs e)
+    {
+        ClosePhotoPopup(sender);
+        if ((sender as FrameworkElement)?.DataContext is BatchRow row)
+            RemovePhotoFor(row);
+    }
+
+    private static void ClosePhotoPopup(object sender)
+    {
+        // Walk up to the Popup's logical parent (the thumb grid) and close it.
+        for (DependencyObject? d = sender as DependencyObject; d != null; d = LogicalTreeHelper.GetParent(d))
+            if (d is Popup p) { p.IsOpen = false; return; }
+    }
+
+    /// <summary>Drops every processed-photo artefact so a new/removed photo is
+    /// re-processed from scratch (no stale cutouts, thumbs or approvals).</summary>
+    internal static void ResetPhotoProcessing(BatchRow row)
+    {
+        row.Cutout?.Dispose(); row.WindowImage?.Dispose();
+        row.Cutout = null; row.WindowImage = null;
+        row.CutoutPath = null; row.AutoTransform = null;
+        row.BgMethod = null; row.Warning = null;
+        row.Zoom = 1; row.OffsetX = 0; row.OffsetY = 0;
+        row.Approved = false;
+        row.ThumbKey = null;
+    }
+
+    /// <summary>Removes the row's photo and resets it to NeedsPhoto/Draft.</summary>
+    internal void RemovePhotoFor(BatchRow row)
+    {
+        row.PhotoPath = null;
+        ResetPhotoProcessing(row);
+        row.Status = BatchRowHasContent(row) ? "NeedsPhoto" : "Draft";
+        row.Error = "";
+        PersistBatchRow(row);
+    }
+
     private void OpenPhotoPickerFor(BatchRow row)
     {
         var dlg = new OpenFileDialog { Filter = "Images|*.jpg;*.jpeg;*.png", Title = "Select staff photo" };
         if (dlg.ShowDialog() == true)
         {
             row.PhotoPath = dlg.FileName;
+            ResetPhotoProcessing(row);
             row.Status = "Draft"; row.Error = "";
             PersistBatchRow(row);
         }
@@ -3173,10 +3235,11 @@ public partial class MainWindow : Window
                 try { bmp = SKBitmap.Decode(row.PhotoPath); } catch { }
             }
             row.SetThumb(SKBitmapToThumb(bmp));
+            row.SetPreview(SKBitmapToThumb(bmp, 320));   // ~160x192 @2x for the popover
         }
     }
 
-    private static System.Windows.Media.ImageSource? SKBitmapToThumb(SKBitmap? bmp)
+    private static System.Windows.Media.ImageSource? SKBitmapToThumb(SKBitmap? bmp, int maxSize = 112)
     {
         if (bmp == null) return null;
         SKBitmap? resized = null;
@@ -3184,9 +3247,9 @@ public partial class MainWindow : Window
         {
             var use = bmp;
             var max = Math.Max(bmp.Width, bmp.Height);
-            if (max > 112)   // 28x32 @2x + headroom
+            if (max > maxSize)   // 28x32 @2x + headroom (320 for the popover preview)
             {
-                var s = 112.0 / max;
+                var s = (double)maxSize / max;
                 resized = bmp.Resize(new SKImageInfo(
                     Math.Max(1, (int)(bmp.Width * s)), Math.Max(1, (int)(bmp.Height * s))),
                     SKSamplingOptions.Default);

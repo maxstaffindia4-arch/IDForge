@@ -1432,12 +1432,44 @@
                                             </Grid.ColumnDefinitions>
                                             <Grid Grid.Column="0" Width="28" Height="32" Margin="0,0,10,0">
                                                 <!-- thumbnail (photo/cutout present) -->
-                                                <Border CornerRadius="4" ClipToBounds="True"
+                                                <Border x:Name="ThumbBorder" CornerRadius="4" ClipToBounds="True"
+                                                        Cursor="Hand" ToolTip="Click to preview, change, or remove photo"
                                                         Opacity="{Binding ThumbOpacity}"
                                                         Visibility="{Binding ShowThumb, Converter={StaticResource BoolToVis}}"
-                                                        Background="{StaticResource PanelLightBrush}">
+                                                        Background="{StaticResource PanelLightBrush}"
+                                                        MouseLeftButtonUp="BatchThumb_Click">
                                                     <Image Source="{Binding Thumb}" Stretch="UniformToFill"/>
                                                 </Border>
+                                                <!-- photo preview / change / remove popover -->
+                                                <Popup x:Name="PhotoPopup"
+                                                       Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+                                                    <Border Background="{StaticResource PanelBrush}"
+                                                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                                            CornerRadius="8" Padding="12" Width="200">
+                                                        <StackPanel>
+                                                            <Border Background="{StaticResource PanelLightBrush}"
+                                                                    CornerRadius="4" ClipToBounds="True" Height="192">
+                                                                <Image Source="{Binding Preview}" Stretch="Uniform"/>
+                                                            </Border>
+                                                            <TextBlock Text="{Binding PhotoName}" FontSize="11"
+                                                                       Foreground="{StaticResource MutedBrush}"
+                                                                       TextTrimming="CharacterEllipsis" Margin="0,6,0,0"/>
+                                                            <TextBlock Text="{Binding PhotoStatusNote}" FontSize="11"
+                                                                       Foreground="{StaticResource WarningBrush}"
+                                                                       TextWrapping="Wrap" Margin="0,4,0,0"
+                                                                       Visibility="{Binding ShowPhotoStatusNote, Converter={StaticResource BoolToVis}}"/>
+                                                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0"
+                                                                        HorizontalAlignment="Right">
+                                                                <Button Content="Change photo…" Padding="10,4" Margin="0,0,6,0"
+                                                                        IsEnabled="{Binding PhotoActionsEnabled}"
+                                                                        Click="PopupChangePhoto_Click"/>
+                                                                <Button Content="Remove photo" Padding="10,4"
+                                                                        IsEnabled="{Binding PhotoActionsEnabled}"
+                                                                        Click="PopupRemovePhoto_Click"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </Popup>
                                                 <!-- red dashed "needs photo" placeholder: click opens Browse only -->
                                                 <Grid Cursor="Hand" ToolTip="Click to add a photo"
                                                       MouseLeftButtonUp="BatchPlaceholder_Click"
