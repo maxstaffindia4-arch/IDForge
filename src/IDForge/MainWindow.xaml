@@ -11,6 +11,8 @@
         SizeChanged="Window_SizeChanged" KeyDown="Window_KeyDown">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <DropShadowEffect x:Key="DropShadow" BlurRadius="12" ShadowDepth="4"
+                          Opacity="0.15" Color="Black"/>
         <Style x:Key="BatchCellFocus" TargetType="Control">
             <Setter Property="Template">
                 <Setter.Value>
@@ -1442,28 +1444,36 @@
                                                 </Border>
                                                 <!-- photo preview / change / remove popover -->
                                                 <Popup x:Name="PhotoPopup"
-                                                       Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+                                                       Placement="Right" HorizontalOffset="8" VerticalOffset="-60"
+                                                       StaysOpen="False" AllowsTransparency="True">
                                                     <Border Background="{StaticResource PanelBrush}"
                                                             BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
-                                                            CornerRadius="8" Padding="12" Width="200">
+                                                            CornerRadius="8" Padding="12" Width="220"
+                                                            Effect="{StaticResource DropShadow}">
                                                         <StackPanel>
+                                                            <!-- Photo preview — constrained height -->
                                                             <Border Background="{StaticResource PanelLightBrush}"
-                                                                    CornerRadius="4" ClipToBounds="True" Height="192">
+                                                                    CornerRadius="4" ClipToBounds="True"
+                                                                    MaxHeight="160">
                                                                 <Image Source="{Binding Preview}" Stretch="Uniform"/>
                                                             </Border>
+                                                            <!-- Filename -->
                                                             <TextBlock Text="{Binding PhotoName}" FontSize="11"
                                                                        Foreground="{StaticResource MutedBrush}"
-                                                                       TextTrimming="CharacterEllipsis" Margin="0,6,0,0"/>
+                                                                       TextTrimming="CharacterEllipsis" Margin="0,8,0,0"/>
+                                                            <!-- Status note (shown when card is Issued/Processing) -->
                                                             <TextBlock Text="{Binding PhotoStatusNote}" FontSize="11"
                                                                        Foreground="{StaticResource WarningBrush}"
                                                                        TextWrapping="Wrap" Margin="0,4,0,0"
                                                                        Visibility="{Binding ShowPhotoStatusNote, Converter={StaticResource BoolToVis}}"/>
-                                                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0"
-                                                                        HorizontalAlignment="Right">
-                                                                <Button Content="Change photo…" Padding="10,4" Margin="0,0,6,0"
+                                                            <!-- Action buttons — stacked vertically to avoid clipping -->
+                                                            <StackPanel Margin="0,10,0,0">
+                                                                <Button Content="Change photo…" Padding="10,6"
+                                                                        HorizontalContentAlignment="Center"
                                                                         IsEnabled="{Binding PhotoActionsEnabled}"
                                                                         Click="PopupChangePhoto_Click"/>
-                                                                <Button Content="Remove photo" Padding="10,4"
+                                                                <Button Content="Remove photo" Padding="10,6" Margin="0,6,0,0"
+                                                                        HorizontalContentAlignment="Center"
                                                                         IsEnabled="{Binding PhotoActionsEnabled}"
                                                                         Click="PopupRemovePhoto_Click"/>
                                                             </StackPanel>
