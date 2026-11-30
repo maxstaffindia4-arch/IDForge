@@ -965,6 +965,42 @@ public class BatchParityTests
     }
 
     [Fact]
+    public void Batch_Progress_Recounts_On_Add_Edit_And_Delete()
+    {
+        WpfSta.Run(() =>
+        {
+            var win = NewShownBatch(1280, 800);
+            var prevConfirm = MainWindow.ConfirmRemoveRow;
+            MainWindow.ConfirmRemoveRow = _ => true;
+            try
+            {
+                var issued = Find<TextBlock>(win, "TxtIssuedCount");
+                Assert.Equal("No rows yet", issued.Text);
+
+                // Add a content row -> counts appear.
+                var row = AddRow(win, "75000031", "Count Person", "NeedsReview");
+                win.UpdateLayout();
+                Assert.Equal("0 of 1 issued", issued.Text);
+                Assert.Contains("1 to review", Find<TextBlock>(win, "TxtRemaining").Text);
+
+                // Edit the row (persist path) -> recount.
+                win.PersistBatchRow(row);
+                row.Name = "Count Person Two";
+                win.UpdateLayout();
+                Assert.Equal("0 of 1 issued", issued.Text);
+
+                // Delete -> back to empty state.
+                var dg = Find<DataGrid>(win, "DgBatch");
+                dg.SelectedItem = row;
+                win.BatchDelRow_Click(win.FindName("BtnRemoveSelected"), null!);
+                win.UpdateLayout();
+                Assert.Equal("No rows yet", issued.Text);
+            }
+            finally { MainWindow.ConfirmRemoveRow = prevConfirm; SettleThenClose(win); }
+        });
+    }
+
+    [Fact]
     public void Batch_Issue_States_Screenshots()
     {
         WpfSta.Run(() =>

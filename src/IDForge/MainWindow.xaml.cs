@@ -163,11 +163,16 @@ public partial class MainWindow : Window
             row.SessionId = _batchSessionId;
             row.RowId = _svc.Store.SaveBatchRow(row.ToEntry());
             MarkBatchSaved();
-            UpdateBatchSummary();
         }
         catch (Exception ex)
         {
             TxtBatchStatus.Text = $"Save failed: {ex.Message}";
+        }
+        finally
+        {
+            // Recount on every persist attempt — a failed save must not leave
+            // the progress card showing stale counts.
+            UpdateBatchSummary();
         }
     }
 
