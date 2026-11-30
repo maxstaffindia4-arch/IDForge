@@ -952,6 +952,45 @@ public class BatchParityTests
         });
     }
 
+    /// <summary>FIX 6: the lock hint always reads "Approve or skip N more to
+    /// unlock"; N counts content rows that are neither approved nor skipped.
+    /// Empty rows never count.</summary>
+    [Fact]
+    public void Batch_Issue_Hint_Wording_N0_N1_N3()
+    {
+        WpfSta.Run(() =>
+        {
+            var win = NewShownBatch(1280, 800);
+            var hint = () => ((TextBlock)win.FindName("TxtIssueBatchHint")!).Text;
+            try
+            {
+                // N=0: a single EMPTY row — no content, so nothing to decide.
+                win.BatchRows.Add(new BatchRow());
+                win.UpdateBatchSummary();
+                Assert.False(((Button)win.FindName("BtnIssueBatch")!).IsEnabled);
+                Assert.Equal("Approve or skip 0 more to unlock", hint());
+
+                // N=1: one content row awaiting a decision.
+                var r1 = AddRow(win, "77000001", "Hint One", "NeedsReview");
+                win.UpdateBatchSummary();
+                Assert.Equal("Approve or skip 1 more to unlock", hint());
+
+                // N=3: three undecided content rows.
+                AddRow(win, "77000002", "Hint Two", "NeedsReview");
+                AddRow(win, "77000003", "Hint Three", "Draft");
+                win.UpdateBatchSummary();
+                Assert.Equal("Approve or skip 3 more to unlock", hint());
+
+                // Approved/skipped/issued rows drop out of N.
+                r1.Approved = true;
+                win.BatchRows.Last().Status = "Skipped";
+                win.UpdateBatchSummary();
+                Assert.Equal("Approve or skip 1 more to unlock", hint());
+            }
+            finally { SettleThenClose(win); }
+        });
+    }
+
     [Fact]
     public void Batch_Filter_Chips_Have_Labels_And_Counts_On_Empty_Batch()
     {

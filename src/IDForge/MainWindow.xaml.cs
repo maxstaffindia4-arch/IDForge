@@ -3451,9 +3451,9 @@ public partial class MainWindow : Window
         var pending = IssueBatchPendingCount();
         BtnIssueBatch.IsEnabled = !_batchIssuing && targets > 0 && pending == 0;
         TxtIssueBatchN.Text = targets.ToString();
-        TxtIssueBatchHint.Text = pending > 0
-            ? $"Approve or skip {pending} more to unlock"
-            : targets == 0 ? "Approve rows in Review to enable" : "";
+        TxtIssueBatchHint.Text = BtnIssueBatch.IsEnabled
+            ? ""
+            : $"Approve or skip {pending} more to unlock";
         BtnIssueBatch.ToolTip = TxtIssueBatchHint.Text;
     }
 
