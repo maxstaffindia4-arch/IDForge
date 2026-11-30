@@ -1635,7 +1635,7 @@
                                                        TextTrimming="CharacterEllipsis"
                                                        VerticalAlignment="Center"
                                                        Foreground="{Binding MessageBrush}"
-                                                       ToolTip="{Binding Message}"/>
+                                                       ToolTip="{Binding MessageToolTip}"/>
                                             <TextBlock Text="Add photo…" FontSize="12" Margin="8,0,0,0"
                                                        VerticalAlignment="Center" Cursor="Hand"
                                                        TextDecorations="Underline"

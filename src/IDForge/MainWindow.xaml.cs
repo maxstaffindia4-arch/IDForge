@@ -3635,7 +3635,14 @@ public partial class MainWindow : Window
         TxtIssueBatchHint.Text = BtnIssueBatch.IsEnabled
             ? ""
             : $"Approve or skip {pending} more to unlock";
-        BtnIssueBatch.ToolTip = TxtIssueBatchHint.Text;
+        // Tooltip must never be empty: enabled -> what it does, disabled ->
+        // the lock reason (an empty string renders a blank tooltip box).
+        BtnIssueBatch.ToolTip = BtnIssueBatch.IsEnabled
+            ? $"Issue the {targets} approved card{(targets == 1 ? "" : "s")} in one batch (Ctrl+Shift+I)"
+            : _batchIssuing ? "Issuing approved cards…"
+            : pending > 0
+                ? $"Approve or skip {pending} more to unlock"
+                : "No approved cards to issue";
     }
 
     private async void BtnIssueBatch_Click(object sender, RoutedEventArgs e)

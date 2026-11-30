@@ -125,7 +125,11 @@ public sealed class BatchRow : INotifyPropertyChanged
     public string ReplacesText { get => _replacesText; set => Set(ref _replacesText, value); }
 
     /// <summary>Message column: validation error, re-issue note, duplicate flag.</summary>
-    public string Message { get => _message; set => Set(ref _message, value); }
+    public string Message { get => _message; set { Set(ref _message, value); OnPropertyChanged(nameof(MessageToolTip)); } }
+
+    /// <summary>Tooltip for the Message cell — null when empty so WPF shows
+    /// no tooltip at all (an empty string renders a blank tooltip box).</summary>
+    public string? MessageToolTip => string.IsNullOrWhiteSpace(Message) ? null : Message;
 
     /// <summary>Review-list label: "Name — UID<digits>" (see Core.RowLabels).</summary>
     public string ReviewLabel => Core.RowLabels.For(_name, _uid);

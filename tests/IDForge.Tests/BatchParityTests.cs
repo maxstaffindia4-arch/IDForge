@@ -1040,6 +1040,49 @@ public class BatchParityTests
         });
     }
 
+    /// <summary>Tooltip fix: the Issue batch tooltip is never an empty
+    /// string — enabled shows what it does, disabled shows the lock reason.
+    /// The grid Message cell tooltip is null (no tooltip) when empty.</summary>
+    [Fact]
+    public void Batch_Issue_Tooltip_Never_Empty_And_Message_Tooltip_Null_When_Blank()
+    {
+        WpfSta.Run(() =>
+        {
+            var win = NewShownBatch(1280, 800);
+            try
+            {
+                var btn = (Button)win.FindName("BtnIssueBatch")!;
+
+                // Disabled, nothing to decide: non-empty reason, not "".
+                win.BatchRows.Add(new BatchRow());
+                win.UpdateBatchSummary();
+                Assert.False(btn.IsEnabled);
+                Assert.False(string.IsNullOrWhiteSpace(btn.ToolTip as string));
+
+                // Disabled, one undecided row: the plan's lock reason.
+                var r1 = AddRow(win, "77000011", "Tip Person", "NeedsReview");
+                win.UpdateBatchSummary();
+                Assert.Equal("Approve or skip 1 more to unlock", btn.ToolTip);
+
+                // Enabled: describes the action, still never empty.
+                r1.Approved = true;
+                win.UpdateBatchSummary();
+                Assert.True(btn.IsEnabled);
+                var tip = btn.ToolTip as string;
+                Assert.False(string.IsNullOrWhiteSpace(tip));
+                Assert.Contains("Issue the 1 approved card", tip);
+                Assert.Contains("Ctrl+Shift+I", tip);
+
+                // Message cell: empty message -> null tooltip (no blank box);
+                // a real message -> that message.
+                Assert.Null(r1.MessageToolTip);
+                r1.Message = "Duplicate UID";
+                Assert.Equal("Duplicate UID", r1.MessageToolTip);
+            }
+            finally { SettleThenClose(win); }
+        });
+    }
+
     [Fact]
     public void Batch_Filter_Chips_Have_Labels_And_Counts_On_Empty_Batch()
     {
