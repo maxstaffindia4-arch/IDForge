@@ -96,6 +96,7 @@ public partial class ReviewWindow : Window
         CmbFilter.SelectedIndex = 0;
         CmbBlood.SelectedIndex = -1; // set per row
         DpPrintDate.SelectedDate = Validity.TodayInDhaka().ToDateTime(TimeOnly.MinValue);
+        UpdateSearchPlaceholder();
 
         Loaded += (_, _) => ApplyLayout(ActualWidth);
         SizeChanged += (_, _) => ApplyLayout(ActualWidth);
@@ -174,7 +175,33 @@ public partial class ReviewWindow : Window
         RefreshView();
     }
 
-    private void TxtSearch_TextChanged(object sender, TextChangedEventArgs e) => RefreshView();
+    private void TxtSearch_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        UpdateSearchPlaceholder();
+        RefreshView();
+    }
+
+    // Search box is a single control: the outer border carries the focus ring,
+    // the inner TextBox is chromeless. Placeholder shows only when empty+unfocused.
+    private void TxtSearch_GotFocus(object sender, RoutedEventArgs e)
+    {
+        BrdSearch.BorderBrush = (Brush)FindResource("FocusRingBrush");
+        UpdateSearchPlaceholder();
+    }
+
+    private void TxtSearch_LostFocus(object sender, RoutedEventArgs e)
+    {
+        BrdSearch.BorderBrush = (Brush)FindResource("InputBrush");
+        UpdateSearchPlaceholder();
+    }
+
+    private void UpdateSearchPlaceholder()
+    {
+        if (TxtSearchPlaceholder == null || TxtSearch == null) return;
+        TxtSearchPlaceholder.Visibility =
+            string.IsNullOrEmpty(TxtSearch.Text) && !TxtSearch.IsKeyboardFocused
+                ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     private void RefreshView()
     {

@@ -244,6 +244,80 @@ public class ReviewParityTests
         });
     }
 
+    // ---------- Part 4.1: search box is one control ----------
+
+    [Theory]
+    [InlineData(1280, 800)]
+    [InlineData(860, 620)]
+    public void Search_Field_Fills_Box_And_Focus_Ring_On_Box(int w, int h)
+    {
+        OnSta(() =>
+        {
+            var owner = FixPassTests.NewWindow();
+            var win = NewReview(owner, Row("81000081", "Search"));
+            try
+            {
+                win.Width = w; win.Height = h;
+                win.UpdateLayout();
+                var box = (Border)FindName(win, "BrdSearch")!;
+                var field = (TextBox)FindName(win, "TxtSearch")!;
+                var ph = (TextBlock)FindName(win, "TxtSearchPlaceholder")!;
+                Assert.True(field.ActualHeight >= box.ActualHeight * 0.9,
+                    $"field h {field.ActualHeight} vs box {box.ActualHeight}");
+                Assert.True(field.ActualWidth >= box.ActualWidth * 0.8,
+                    $"field w {field.ActualWidth} vs box {box.ActualWidth}");
+                // empty + unfocused -> placeholder visible
+                Assert.Equal(Visibility.Visible, ph.Visibility);
+                field.Focus();
+                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                // focus ring on the outer box, not the field
+                var ring = (System.Windows.Media.SolidColorBrush)box.BorderBrush;
+                var expected = (System.Windows.Media.SolidColorBrush)win.FindResource("FocusRingBrush");
+                Assert.Equal(expected.Color, ring.Color);
+                Assert.Equal(Visibility.Collapsed, ph.Visibility);
+                field.Text = "x";
+                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                Assert.Equal(Visibility.Collapsed, ph.Visibility);
+            }
+            finally { win.Close(); owner.Close(); }
+        });
+    }
+
+    // ---------- Part 4.2: progress line never clipped ----------
+
+    [Theory]
+    [InlineData(1280, 800)]
+    [InlineData(860, 620)]
+    public void Progress_Line_Inside_Window_And_Not_Clipped(int w, int h)
+    {
+        OnSta(() =>
+        {
+            var owner = FixPassTests.NewWindow();
+            var win = NewReview(owner,
+                Row("81000091", "One", approved: true, id: 91),
+                Row("81000092", "Two", "Failed", 92),
+                Row("81000093", "Three", id: 93));
+            try
+            {
+                win.Width = w; win.Height = h;
+                win.UpdateLayout();
+                var head = (TextBlock)FindName(win, "TxtProgressHead")!;
+                var rest = (TextBlock)FindName(win, "TxtProgressRest")!;
+                var wr = new Rect(0, 0, win.ActualWidth, win.ActualHeight);
+                var hr = head.TransformToAncestor(win).TransformBounds(
+                    new Rect(0, 0, head.ActualWidth, head.ActualHeight));
+                var rr = rest.TransformToAncestor(win).TransformBounds(
+                    new Rect(0, 0, rest.ActualWidth, rest.ActualHeight));
+                Assert.True(wr.Contains(hr), $"head {hr} outside {wr}");
+                Assert.True(wr.Contains(rr), $"rest {rr} outside {wr}");
+                // text must not exceed its column: rendered width <= window width
+                Assert.True(head.ActualWidth <= win.ActualWidth);
+                Assert.True(rest.ActualWidth <= win.ActualWidth);
+            }
+            finally { win.Close(); owner.Close(); }
+        });
+    }
+
     private static DependencyObject? FindName(DependencyObject root, string name)
     {
         foreach (var child in System.Windows.LogicalTreeHelper.GetChildren(root))
