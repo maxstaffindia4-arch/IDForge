@@ -146,7 +146,7 @@ public partial class MainWindow : Window
     {
         if (_batchSessionId == 0)
         {
-            _batchSessionName = name ?? $"Batch {DateTime.Now:yyyy-MM-dd HH:mm}";
+            _batchSessionName = name ?? _svc.Store.NextDefaultBatchSessionName();
             _batchSessionId = _svc.Store.CreateBatchSession(_batchSessionName);
         }
     }
@@ -2851,7 +2851,7 @@ public partial class MainWindow : Window
 
     private void BtnNewBatch_Click(object sender, RoutedEventArgs e)
     {
-        var name = PromptBatchName("New batch", "Name this batch:", $"Batch {DateTime.Now:dd/MM/yyyy}");
+        var name = PromptBatchName("New batch", "Name this batch:", _svc.Store.NextDefaultBatchSessionName());
         if (string.IsNullOrWhiteSpace(name)) return;
         // Archive the current session, then start a fresh named one.
         if (_batchSessionId != 0)

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 
 namespace IDForge.Core.Data;
@@ -646,6 +647,23 @@ public sealed class CardStore : IDisposable
         cmd.Parameters.AddWithValue("$n", name);
         cmd.Parameters.AddWithValue("$c", DateTimeOffset.UtcNow.ToString("O"));
         return (long)(cmd.ExecuteScalar() ?? 0L);
+    }
+
+    /// <summary>
+    /// Default batch name for new sessions: "d MMM yyyy" (e.g. "1 Dec 2026").
+    /// Later batches on the same day get " (2)", " (3)", … suffixes.
+    /// </summary>
+    public string NextDefaultBatchSessionName()
+    {
+        var today = DateTime.Now.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+        var names = new HashSet<string>(
+            BatchSessions().Select(s => s.Name), StringComparer.OrdinalIgnoreCase);
+        if (!names.Contains(today)) return today;
+        for (var i = 2; ; i++)
+        {
+            var candidate = $"{today} ({i})";
+            if (!names.Contains(candidate)) return candidate;
+        }
     }
 
     /// <summary>Most recent unfinished session, if any.</summary>

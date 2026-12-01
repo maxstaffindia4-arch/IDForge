@@ -90,6 +90,21 @@ public class CardStoreTests : IDisposable
         Assert.Equal(System.Data.ConnectionState.Open, _store.Connection.State);
     }
 
+    /// <summary>Default batch naming: "d MMM yyyy", then " (2)", " (3)"… per day.</summary>
+    [Fact]
+    public void NextDefaultBatchSessionName_SameDay_Gets_Suffix()
+    {
+        var today = DateTime.Now.ToString("d MMM yyyy",
+            System.Globalization.CultureInfo.InvariantCulture);
+        var first = _store.NextDefaultBatchSessionName();
+        Assert.Equal(today, first);
+        _store.CreateBatchSession(first);
+        var second = _store.NextDefaultBatchSessionName();
+        Assert.Equal($"{today} (2)", second);
+        _store.CreateBatchSession(second);
+        Assert.Equal($"{today} (3)", _store.NextDefaultBatchSessionName());
+    }
+
     /// <summary>Regression: calls after Dispose fail fast with
     /// ObjectDisposedException instead of the cryptic connection error that
     /// fired when the window closed mid-operation.</summary>
