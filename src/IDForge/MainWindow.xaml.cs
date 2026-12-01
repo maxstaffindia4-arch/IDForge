@@ -3453,15 +3453,24 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>Session names store "Batch yyyy-MM-dd HH:mm" — show dd/MM/yyyy.</summary>
+    /// <summary>
+    /// Display name for a batch session. Legacy default names "Batch yyyy-MM-dd HH:mm"
+    /// render as "d MMM yyyy" (e.g. "1 Dec 2026") — the same name
+    /// CardStore.NextDefaultBatchSessionName produces for new sessions.
+    /// Named batches pass through unchanged.
+    /// </summary>
     private static string FormatBatchName(string name)
     {
         if (string.IsNullOrEmpty(name)) return "Batch";
-        var m = System.Text.RegularExpressions.Regex.Match(name, @"(\d{4})-(\d{2})-(\d{2})");
-        return m.Success
-            ? name.Substring(0, m.Index) + m.Groups[3].Value + "/" + m.Groups[2].Value
-                + "/" + m.Groups[1].Value + name.Substring(m.Index + m.Length)
-            : name;
+        var m = System.Text.RegularExpressions.Regex.Match(
+            name, @"^Batch\s+(\d{4})-(\d{2})-(\d{2})");
+        if (m.Success
+            && DateTime.TryParseExact(
+                $"{m.Groups[1].Value}-{m.Groups[2].Value}-{m.Groups[3].Value}",
+                "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var d))
+            return d.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        return name;
     }
 
     private string _batchSearch = "";

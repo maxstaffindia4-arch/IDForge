@@ -1424,7 +1424,7 @@
                                     </Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTemplateColumn Header="Employee" Width="*" MinWidth="180">
+                            <DataGridTemplateColumn Header="Employee" Width="*" MinWidth="200">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Grid VerticalAlignment="Center">
@@ -1637,22 +1637,27 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Message" Width="*" MinWidth="160">
+                            <DataGridTemplateColumn Header="Message" Width="3*" MinWidth="240">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Grid VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
                                             <TextBlock Text="{Binding Message}" FontSize="12"
+                                                       TextWrapping="Wrap" MaxHeight="32"
                                                        TextTrimming="CharacterEllipsis"
                                                        VerticalAlignment="Center"
                                                        Foreground="{Binding MessageBrush}"
                                                        ToolTip="{Binding MessageToolTip}"/>
-                                            <TextBlock Text="Add photo…" FontSize="12" Margin="8,0,0,0"
+                                            <TextBlock Grid.Column="1" Text="Add photo…" FontSize="12" Margin="8,0,0,0"
                                                        VerticalAlignment="Center" Cursor="Hand"
                                                        TextDecorations="Underline"
                                                        Foreground="{StaticResource PrimaryBrush}"
                                                        MouseLeftButtonUp="BatchAddPhotoLink_Click"
                                                        Visibility="{Binding ShowAddPhotoLink, Converter={StaticResource BoolToVis}}"/>
-                                        </StackPanel>
+                                        </Grid>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
