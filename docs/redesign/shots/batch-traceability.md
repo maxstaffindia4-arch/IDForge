@@ -87,3 +87,9 @@ Status: ✅ done · 🚧 in progress · ⬜ not done.
 | batch-locked-1280x800.png | Issue batch locked + hint | ✅ |
 | batch-unlocked-1280x800.png | Issue batch enabled | ✅ |
 | batch-filter-attention-1280x800.png | Needs attention chip + Showing N of M | ✅ |
+
+## Automation seams
+
+| Seam | Purpose | Location |
+|---|---|---|
+| `IDFORGE_BACKUP_FILE` | Test-only seam: injects a save path so automation can drive the Records/Settings backup buttons without a file dialog (mirrors `IDFORGE_RESTORE_FILE` in `PickOpenBackupPath`) | `src/IDForge/MainWindow.xaml.cs` `PickSaveBackupPath` |

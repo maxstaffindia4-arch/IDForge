@@ -2589,7 +2589,8 @@ public partial class MainWindow : Window
     private string? PickSaveBackupPath()
     {
         if (PickBackupSavePath != null) return PickBackupSavePath();
-        // Automation hook: skip the common save dialog when a path is injected.
+        // Test-only seam: lets automation drive the save-file dialog by
+        // injecting a path (mirrors IDFORGE_RESTORE_FILE in PickOpenBackupPath).
         var envPath = Environment.GetEnvironmentVariable("IDFORGE_BACKUP_FILE");
         if (!string.IsNullOrEmpty(envPath)) return envPath;
         var dlg = new SaveFileDialog
