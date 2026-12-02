@@ -119,8 +119,40 @@ public sealed class BatchRow : INotifyPropertyChanged
     /// <summary>1-based position in the batch grid (set by the view).</summary>
     public int RowNumber { get => _rowNumber; set { Set(ref _rowNumber, value); OnPropertyChanged(nameof(RowNumberLabel)); } }
 
-    /// <summary>"New card" or "Re-issue" (UID already exists in Records).</summary>
-    public string CardType { get => _cardType; set { Set(ref _cardType, value); OnPropertyChanged(nameof(CardTypePillIcon)); OnPropertyChanged(nameof(CardTypePillBg)); OnPropertyChanged(nameof(CardTypePillFg)); OnPropertyChanged(nameof(CardTypeIsReissue)); NotifyReviewProps(); } }
+    /// <summary>"New card", "Re-issue" or "Replace on issue" (Keep mine on a UID conflict).</summary>
+    public string CardType { get => _cardType; set { Set(ref _cardType, value); OnPropertyChanged(nameof(CardTypePillIcon)); OnPropertyChanged(nameof(CardTypePillBg)); OnPropertyChanged(nameof(CardTypePillFg)); OnPropertyChanged(nameof(CardTypeIsReissue)); OnPropertyChanged(nameof(CardTypeIsReplace)); NotifyReviewProps(); } }
+
+    /// <summary>UID conflict under the Employee ID cell: "", "existing", "duplicate", "burned".</summary>
+    public string UidConflict { get => _uidConflict; set { Set(ref _uidConflict, value); OnPropertyChanged(nameof(ShowUidWarning)); OnPropertyChanged(nameof(ShowUseSavedButton)); OnPropertyChanged(nameof(ShowUidConflictButtons)); OnPropertyChanged(nameof(UidConflictText)); OnPropertyChanged(nameof(UiRowHeight)); NotifyReviewProps(); } }
+    private string _uidConflict = "";
+    private string _uidConflictChoice = "";
+    /// <summary>Normalized UID the choice applies to — editing the UID resets it.</summary>
+    public string UidConflictChoiceForUid { get; set; } = "";
+    public string UidConflictChoice
+    {
+        get => _uidConflictChoice;
+        set { Set(ref _uidConflictChoice, value); OnPropertyChanged(nameof(UiRowHeight)); NotifyReviewProps(); }
+    }
+    /// <summary>Saved employee for an "existing" conflict (Use saved source).</summary>
+    public Employee? UidConflictEmployee { get; set; }
+    /// <summary>"d MMM yyyy" of the employee's latest card issue (set by the conflict check).</summary>
+    public string UidConflictIssuedOn { get; set; } = "";
+    /// <summary>True while a UID conflict warning is shown under the cell.</summary>
+    public bool ShowUidWarning => UidConflict.Length > 0;
+    /// <summary>Use saved / Keep mine are only offered for an existing record.</summary>
+    public bool ShowUseSavedButton => UidConflict == "existing";
+    public bool ShowUidConflictButtons => UidConflict == "existing";
+    /// <summary>Row height grows while the warning strip is visible.</summary>
+    public double UiRowHeight => ShowUidWarning ? 88 : 44;
+    /// <summary>Warning text shown under the UID cell.</summary>
+    public string UidConflictText => UidConflict switch
+    {
+        "existing" => UidConflictEmployee == null ? ""
+            : $"{Uid} already has a card: {UidConflictEmployee.Name}, issued {UidConflictIssuedOn}.",
+        "duplicate" => "Duplicate in this batch.",
+        "burned" => "This ID was used before and is reserved.",
+        _ => ""
+    };
 
     /// <summary>"Replaces card issued dd/MM/yyyy" for re-issue rows.</summary>
     public string ReplacesText { get => _replacesText; set => Set(ref _replacesText, value); }
@@ -238,8 +270,10 @@ public sealed class BatchRow : INotifyPropertyChanged
             if (Status == "Skipped") return "Skipped";
             if (Status == "Processing") return "Processing";
             if (Approved) return "Approved";
+            if (UidConflict.Length > 0 && CardType != "Replace on issue") return "NeedsAttention";
             if (Status is "Failed" or "NeedsPhoto") return "NeedsAttention";
             if (CardType == "Re-issue") return "Reissue";
+            if (CardType == "Replace on issue") return "ReplaceOnIssue";
             if (Status == "NeedsReview") return UidInvalid ? "NeedsAttention" : "ReadyToReview";
             return "Draft";
         }
@@ -252,6 +286,7 @@ public sealed class BatchRow : INotifyPropertyChanged
         "Processing" => "Processing",
         "Approved" => "Approved",
         "Reissue" => "Re-issue",
+        "ReplaceOnIssue" => "Replace on issue",
         "NeedsAttention" => "Needs attention",
         "ReadyToReview" => "Ready to review",
         _ => "Draft"
@@ -263,6 +298,7 @@ public sealed class BatchRow : INotifyPropertyChanged
         "Processing" => "\uF110",
         "Approved" => "\uF00C",
         "Reissue" => "\uF2F1",
+        "ReplaceOnIssue" => "\uF071",
         "NeedsAttention" => "\uF06A",
         "ReadyToReview" => "\uF06E",
         _ => "\uF111"
@@ -275,6 +311,7 @@ public sealed class BatchRow : INotifyPropertyChanged
         "Processing" => PillWarningTint,
         "Approved" => PillSuccessTint,
         "Reissue" => PillWarningTint,
+        "ReplaceOnIssue" => PillWarningTint,
         "NeedsAttention" => PillErrorTint,
         "ReadyToReview" => PillPrimaryTint,
         _ => PillSecondary
@@ -286,6 +323,7 @@ public sealed class BatchRow : INotifyPropertyChanged
         "Processing" => PillWarning,
         "Approved" => PillSuccess,
         "Reissue" => PillWarning,
+        "ReplaceOnIssue" => PillWarning,
         "NeedsAttention" => PillError,
         "ReadyToReview" => PillPrimaryHover,
         _ => PillMuted
@@ -300,8 +338,14 @@ public sealed class BatchRow : INotifyPropertyChanged
     /// <summary>Employee ID shown in mono under the name.</summary>
     public string EmployeeIdLabel => Uid;
     /// <summary>First error line under the pill (empty when none).</summary>
-    public string ReviewErrorText => !string.IsNullOrEmpty(Error) ? Error
-        : UidInvalid ? "Employee ID must be 4-15 digits" : "";
+    public string ReviewErrorText => UidConflict.Length > 0 && CardType != "Replace on issue" ? UidConflict switch
+    {
+        "existing" => $"Employee ID {Uid} already has a card.",
+        "duplicate" => "Duplicate in this batch.",
+        "burned" => "This ID was used before and is reserved.",
+        _ => ""
+    } : !string.IsNullOrEmpty(Error) ? Error
+        : UidInvalid ? "Employee ID must be 4-15 letters or digits" : "";
     public bool ReviewHasError => ReviewErrorText.Length > 0;
 
     /// <summary>Notify all review-presentation props when state inputs change.</summary>
@@ -320,10 +364,11 @@ public sealed class BatchRow : INotifyPropertyChanged
     }
 
     /// <summary>Card-type pill (§2.7): "New card" accent, "Re-issue" warning + rotate icon.</summary>
-    public string CardTypePillIcon => CardType == "Re-issue" ? "\uF2F1" : "\uF067";
-    public Brush CardTypePillBg => CardType == "Re-issue" ? PillWarningTint : PillAccent;
-    public Brush CardTypePillFg => CardType == "Re-issue" ? PillWarning : PillAccentText;
+    public string CardTypePillIcon => CardType == "Re-issue" ? "\uF2F1" : CardType == "Replace on issue" ? "\uF071" : "\uF067";
+    public Brush CardTypePillBg => CardType is "Re-issue" or "Replace on issue" ? PillWarningTint : PillAccent;
+    public Brush CardTypePillFg => CardType is "Re-issue" or "Replace on issue" ? PillWarning : PillAccentText;
     public bool CardTypeIsReissue => CardType == "Re-issue";
+    public bool CardTypeIsReplace => CardType == "Replace on issue";
 
     /// <summary>Message column: red for errors/invalid ID, secondary otherwise.</summary>
     public bool MessageIsError => Status == "Failed" || UidInvalid || !string.IsNullOrEmpty(Error);

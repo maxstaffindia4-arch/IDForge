@@ -63,7 +63,7 @@ public class ReviewParityTests
                 Assert.Equal(new GridLength(1, GridUnitType.Star), seg.Draft.Width);
                 var state = win.IssueBatchStateForTest;
                 Assert.False(state.Enabled);
-                Assert.Equal("Approve or skip 3 more to unlock", state.LockText);
+                Assert.Equal("1 row need attention — re-issue or skip first", state.LockText);
             }
             finally { win.Close(); w.Close(); }
         });

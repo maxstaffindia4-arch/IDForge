@@ -7,6 +7,8 @@
         Title="IDForge — New card" Width="1100" Height="760" FontFamily="{StaticResource AppFontFamily}"
         Icon="pack://application:,,,/IDForge;component/app.ico"
         MinWidth="860" MinHeight="620"
+        Background="{StaticResource BackgroundBrush}"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
         WindowStartupLocation="CenterScreen"
         SizeChanged="Window_SizeChanged" KeyDown="Window_KeyDown">
     <Window.Resources>
@@ -184,6 +186,7 @@
             <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
         </Style>
         <Style x:Key="BatchRow" TargetType="DataGridRow">
+            <Setter Property="MinHeight" Value="{Binding UiRowHeight, Mode=OneWay}"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="{StaticResource PanelLightBrush}"/>
@@ -790,7 +793,7 @@
                                                  PreviewTextInput="Uid_PreviewTextInput"
                                                  TextChanged="Uid_TextChanged"
                                                  LostFocus="Uid_LostFocus"
-                                                 ToolTip="Numbers only, 4–15 digits. Don't type UID — it's added to the card for you."/>
+                                                 ToolTip="Letters and digits, 4–15 characters. Don't type UID — it's added to the card for you."/>
                                         <TextBlock x:Name="IcoUidOk" Grid.Column="2" Text="&#xF058;"
                                                    FontFamily="{StaticResource IconFont}" FontSize="13"
                                                    Foreground="{StaticResource SuccessBrush}"
@@ -1139,7 +1142,10 @@
                 </Grid>
 
                 <!-- ===== BATCH ===== -->
-                <Grid x:Name="PageBatch" Visibility="Collapsed">
+                <ScrollViewer x:Name="PageBatch" Visibility="Collapsed"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
@@ -1396,8 +1402,8 @@
                             BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
                             Background="{StaticResource BackgroundBrush}" ClipToBounds="True">
                     <DataGrid x:Name="DgBatch" AutoGenerateColumns="False"
-                              RowHeight="44" MinHeight="200" MinWidth="1080"
-                              CanUserAddRows="False" CanUserResizeRows="False" SelectionMode="Single"
+                              MinRowHeight="44" MinHeight="240" MinWidth="480"
+                              CanUserAddRows="False" CanUserResizeRows="False" SelectionMode="Extended"
                               CellStyle="{StaticResource BatchCell}"
                               HeadersVisibility="Column"
                               GridLinesVisibility="Horizontal"
@@ -1406,9 +1412,16 @@
                               RowStyle="{StaticResource BatchRow}"
                               BorderThickness="0"
                               ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                              PreviewMouseWheel="NestedGrid_MouseWheel"
                               CellEditEnding="DgBatch_CellEditEnding">
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="" Width="36">
+                            <DataGridTemplateColumn Width="36">
+                                <DataGridTemplateColumn.Header>
+                                    <CheckBox x:Name="ChkBatchSelectAll"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              ToolTip="Select or deselect all rows"
+                                              Click="BatchSelectAll_Click"/>
+                                </DataGridTemplateColumn.Header>
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -1424,7 +1437,7 @@
                                     </Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTemplateColumn Header="Employee" Width="*" MinWidth="200">
+                            <DataGridTemplateColumn Header="Employee" Width="*" MinWidth="165">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Grid VerticalAlignment="Center">
@@ -1519,10 +1532,15 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Employee ID" Width="150">
+                            <DataGridTemplateColumn Header="Employee ID" Width="120">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <Grid Grid.Row="0">
                                             <TextBox x:Name="UidInput"
                                                      Style="{StaticResource GridInput}"
                                                      Text="{Binding Uid, UpdateSourceTrigger=PropertyChanged}"
@@ -1542,11 +1560,28 @@
                                                        HorizontalAlignment="Right" VerticalAlignment="Bottom"
                                                        Margin="0,0,7,1"
                                                        Visibility="{Binding IsKeyboardFocused, ElementName=UidInput, Converter={StaticResource BoolToVis}}"/>
+                                            </Grid>
+                                            <Border Grid.Row="1" Margin="0,2,0,0" CornerRadius="4" Padding="6,3"
+                                                    Background="{StaticResource ErrorTintBrush}"
+                                                    BorderBrush="{StaticResource ErrorBrush}" BorderThickness="1"
+                                                    Visibility="{Binding ShowUidWarning, Converter={StaticResource BoolToVis}}">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding UidConflictText}" FontSize="11"
+                                                               Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap"/>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0"
+                                                                Visibility="{Binding ShowUidConflictButtons, Converter={StaticResource BoolToVis}}">
+                                                        <Button Content="Use saved" FontSize="11" Padding="8,2" Margin="0,0,6,0"
+                                                                Click="BatchUseSaved_Click"/>
+                                                        <Button Content="Keep mine" FontSize="11" Padding="8,2"
+                                                                Click="BatchKeepMine_Click"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
                                         </Grid>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Blood group" Width="110">
+                            <DataGridTemplateColumn Header="Blood group" Width="105">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <ComboBox ItemsSource="{Binding Source={x:Static core:Config.BloodGroups}}"
@@ -1556,7 +1591,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Position" Width="210">
+                            <DataGridTemplateColumn Header="Position" Width="150">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Grid>
@@ -1574,7 +1609,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Contract" Width="150">
+                            <DataGridTemplateColumn Header="Contract" Width="146">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <ComboBox ItemsSource="{Binding Source={x:Static core:Config.ContractTypes}}"
@@ -1584,7 +1619,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Print date" Width="130">
+                            <DataGridTemplateColumn Header="Print date" Width="105">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBox Style="{StaticResource GridInput}"
@@ -1595,7 +1630,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Card type" Width="140">
+                            <DataGridTemplateColumn Header="Card type" Width="110">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Border CornerRadius="10" Padding="8,2"
@@ -1613,7 +1648,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Status" Width="160">
+                            <DataGridTemplateColumn Header="Status" Width="130">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Border CornerRadius="10" Padding="8,2" BorderThickness="1"
@@ -1637,7 +1672,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Message" Width="3*" MinWidth="240">
+                            <DataGridTemplateColumn Header="Message" Width="2*" MinWidth="160">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Grid VerticalAlignment="Center">
@@ -1684,168 +1719,555 @@
                     <TextBlock x:Name="TxtBatchLog" Grid.Row="6" Margin="8,0,8,6" Foreground="{StaticResource MutedBrush}"
                                TextWrapping="Wrap" FontSize="11"/>
                 </Grid>
+                </ScrollViewer>
 
-                <!-- ===== RECORDS ===== -->
-                <Grid x:Name="PageRecords" Visibility="Collapsed">
+                <!-- ===== RECORDS (parity plan §4) ===== -->
+                <ScrollViewer x:Name="PageRecords" Visibility="Collapsed"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              SizeChanged="PageRecords_SizeChanged">
+                <ScrollViewer.Resources>
+                    <!-- Validity pill (§4.3/D15): tinted fill + glyph + label. -->
+                    <DataTemplate x:Key="RecPillTemplate">
+                        <Border x:Name="Pill" CornerRadius="10" Padding="8,2" BorderThickness="1"
+                                Background="Transparent" BorderBrush="Transparent">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="PillIcon" Text="{Binding PillGlyph}"
+                                           FontFamily="{StaticResource IconFont}" FontSize="9"
+                                           VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <TextBlock x:Name="PillText" Text="{Binding PillText}" FontSize="10"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding PillKind}" Value="Active">
+                                <Setter TargetName="Pill" Property="Background" Value="{StaticResource SuccessTintBrush}"/>
+                                <Setter TargetName="Pill" Property="BorderBrush" Value="#3316A34A"/>
+                                <Setter TargetName="PillIcon" Property="Foreground" Value="#16A34A"/>
+                                <Setter TargetName="PillIcon" Property="Text" Value="&#xF111;"/>
+                                <Setter TargetName="PillText" Property="Foreground" Value="#16A34A"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding PillKind}" Value="Expires soon">
+                                <Setter TargetName="Pill" Property="Background" Value="{StaticResource WarningTintBrush}"/>
+                                <Setter TargetName="Pill" Property="BorderBrush" Value="#33D97706"/>
+                                <Setter TargetName="PillIcon" Property="Foreground" Value="#B45309"/>
+                                <Setter TargetName="PillIcon" Property="Text" Value="&#xF254;"/>
+                                <Setter TargetName="PillText" Property="Foreground" Value="#B45309"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding PillKind}" Value="Expired">
+                                <Setter TargetName="Pill" Property="Background" Value="{StaticResource WhiteBrush}"/>
+                                <Setter TargetName="Pill" Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+                                <Setter TargetName="PillIcon" Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                                <Setter TargetName="PillIcon" Property="Text" Value="&#xF273;"/>
+                                <Setter TargetName="PillText" Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding PillKind}" Value="None">
+                                <Setter TargetName="PillText" Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                    <!-- History timeline row (§4.4/D18): status-coloured dot on a
+                         vertical connector line + bold action / muted date·note. -->
+                    <DataTemplate x:Key="HistoryItemTemplate">
+                        <Grid Margin="0,3">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid Grid.Column="0" Width="10">
+                                <Border Width="1" Background="{StaticResource BorderBrush}"
+                                        HorizontalAlignment="Center" Margin="0,9,0,0"/>
+                                <Ellipse Width="8" Height="8" Fill="{Binding Dot}"
+                                         HorizontalAlignment="Center" VerticalAlignment="Top"
+                                         Margin="0,4,0,0"/>
+                            </Grid>
+                            <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                                <TextBlock Text="{Binding Action}" FontSize="12" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding SubLine}" FontSize="11"
+                                           Foreground="{StaticResource MutedBrush}"
+                                           TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ScrollViewer.Resources>
+                <Grid x:Name="PnlRecordsBody">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <DockPanel Grid.Row="0" Margin="14,10,14,4">
-                        <StackPanel>
+
+                    <!-- 4.1 page header -->
+                    <Grid Grid.Row="0" Margin="24,12,24,8">
+                        <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="Records" FontSize="20" FontWeight="SemiBold"/>
-                            <TextBlock Text="Issued cards, reprints, exports, and data tools" FontSize="12"
-                                       Foreground="{StaticResource MutedBrush}"/>
+                            <TextBlock x:Name="TxtRecordsSubtitle"
+                                       Text="Issued cards. Find a card to reprint, re-issue, correct or remove it."
+                                       FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                       Margin="0,2,0,0"/>
                         </StackPanel>
-                    </DockPanel>
-                    <StackPanel Grid.Row="1" Margin="8,0,8,0">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBox x:Name="TxtSearch" Width="240" ToolTip="Search UID or name (Ctrl+F)"
-                                     KeyDown="Search_KeyDown"/>
-                            <ComboBox x:Name="CmbContractFilter" Width="120" Margin="8,0,0,0"
-                                      SelectionChanged="RecordFilter_Changed" ToolTip="Contract type">
-                                <ComboBoxItem Content="Any contract"/>
-                                <ComboBoxItem Content="Permanent"/>
+                        <Button x:Name="BtnDataTools" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                Height="32" Padding="12,0" Style="{StaticResource CompactButton}"
+                                Click="DataTools_Click" ToolTip="Export, back up, restore, deleted records">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xF1C0;" FontFamily="{StaticResource IconFont}"
+                                           FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Data tools" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtDataToolsChevron" Text="&#xF078;"
+                                           FontFamily="{StaticResource IconFont}" FontSize="10"
+                                           Margin="6,1,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Popup x:Name="PopupDataTools" PlacementTarget="{Binding ElementName=BtnDataTools}"
+                               Placement="Bottom" StaysOpen="False" AllowsTransparency="True"
+                               PopupAnimation="Fade" Closed="DataTools_Closed">
+                            <Border Background="{StaticResource WhiteBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                    CornerRadius="6" Padding="4" MinWidth="240"
+                                    Effect="{StaticResource DropShadow}">
+                                <StackPanel>
+                                    <TextBlock Text="EXPORT" FontSize="10" FontWeight="SemiBold"
+                                               Foreground="{StaticResource MutedBrush}"
+                                               Margin="10,8,10,4"/>
+                                    <Button Style="{StaticResource MenuItemButton}" x:Name="BtnMenuExportCsv" Click="ExportCsv_Click">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="&#xF1C3;"
+                                                       FontFamily="{StaticResource IconFont}" FontSize="12"
+                                                       Foreground="{StaticResource MutedBrush}"
+                                                       Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="Export to Excel (CSV)"
+                                                       VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Style="{StaticResource MenuItemButton}" x:Name="BtnMenuExportJson" Click="ExportJson_Click">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="&#xF1C9;"
+                                                       FontFamily="{StaticResource IconFont}" FontSize="12"
+                                                       Foreground="{StaticResource MutedBrush}"
+                                                       Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="Export full data (JSON)"
+                                                       VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Border Height="1" Background="{StaticResource BorderBrush}"
+                                            Margin="8,6"/>
+                                    <TextBlock Text="SAFETY" FontSize="10" FontWeight="SemiBold"
+                                               Foreground="{StaticResource MutedBrush}"
+                                               Margin="10,4,10,4"/>
+                                    <Button Style="{StaticResource MenuItemButton}" x:Name="BtnMenuBackupNow" Click="BackupNowMenu_Click"
+                                            ToolTip="Ctrl+B">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="&#xF019;"
+                                                       FontFamily="{StaticResource IconFont}" FontSize="12"
+                                                       Foreground="{StaticResource MutedBrush}"
+                                                       Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="Back up now"
+                                                       VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="2" Text="Ctrl+B" FontSize="11"
+                                                       Foreground="{StaticResource MutedBrush}"
+                                                       VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Style="{StaticResource MenuItemButton}" x:Name="BtnMenuRestore" Click="RestoreDb_Click">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="&#xF56F;"
+                                                       FontFamily="{StaticResource IconFont}" FontSize="12"
+                                                       Foreground="{StaticResource MutedBrush}"
+                                                       Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="Restore from a backup…"
+                                                       VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Style="{StaticResource MenuItemButton}" x:Name="BtnMenuDeletedRecords" Click="DeletedRecords_Click">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="&#xF1F8;"
+                                                       FontFamily="{StaticResource IconFont}" FontSize="12"
+                                                       Foreground="{StaticResource MutedBrush}"
+                                                       Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="Deleted records"
+                                                       VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </Popup>
+                    </Grid>
+
+                    <!-- 4.2 search bar + filters + match count -->
+                    <StackPanel Grid.Row="1" Margin="24,0,24,4">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="280"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid Grid.Column="0">
+                                <TextBox x:Name="TxtSearch" Height="34" Padding="32,0,64,0"
+                                         ToolTip="Search name or employee ID (Ctrl+F)"
+                                         KeyDown="Search_KeyDown" TextChanged="Search_TextChanged"/>
+                                <TextBlock Text="&#xF002;" FontFamily="{StaticResource IconFont}"
+                                           FontSize="12" Foreground="{StaticResource MutedBrush}"
+                                           Margin="10,0,0,0" VerticalAlignment="Center"
+                                           HorizontalAlignment="Left" IsHitTestVisible="False"/>
+                                <TextBlock Text="Name or employee ID" FontSize="12"
+                                           Foreground="{StaticResource MutedBrush}"
+                                           Margin="32,0,0,0" VerticalAlignment="Center"
+                                           HorizontalAlignment="Left" IsHitTestVisible="False">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=TxtSearch}"
+                                                             Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Text="Ctrl+F" FontSize="10"
+                                           Foreground="{StaticResource MutedBrush}"
+                                           Margin="0,0,36,0" VerticalAlignment="Center"
+                                           HorizontalAlignment="Right" IsHitTestVisible="False"/>
+                                <Button x:Name="BtnClearSearch" Content="&#xF00D;"
+                                        FontFamily="{StaticResource IconFont}" FontSize="10"
+                                        Width="26" Height="26" Padding="0"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Margin="0,0,4,0" Visibility="Collapsed"
+                                        Click="ClearSearch_Click" ToolTip="Clear search"
+                                        Style="{StaticResource IconTextButton}"/>
+                            </Grid>
+                            <ComboBox x:Name="CmbContractFilter" Grid.Column="1" Width="130"
+                                      Margin="8,0,0,0" SelectionChanged="RecordFilter_Changed"
+                                      ToolTip="Contract type">
+                                <ComboBoxItem Content="Contract: Any"/>
                                 <ComboBoxItem Content="Contractual"/>
+                                <ComboBoxItem Content="Permanent"/>
                             </ComboBox>
-                            <ComboBox x:Name="CmbValidityFilter" Width="130" Margin="6,0,0,0"
-                                      SelectionChanged="RecordFilter_Changed" ToolTip="Validity">
-                                <ComboBoxItem Content="Any validity"/>
+                            <ComboBox x:Name="CmbValidityFilter" Grid.Column="2" Width="140"
+                                      Margin="8,0,0,0" SelectionChanged="RecordFilter_Changed"
+                                      ToolTip="Validity">
+                                <ComboBoxItem Content="Validity: Any"/>
                                 <ComboBoxItem Content="Active"/>
                                 <ComboBoxItem Content="Expires soon"/>
                                 <ComboBoxItem Content="Expired"/>
                             </ComboBox>
-                            <ComboBox x:Name="CmbIssuedFilter" Width="130" Margin="6,0,0,0"
-                                      SelectionChanged="RecordFilter_Changed" ToolTip="Issued date">
-                                <ComboBoxItem Content="Any time"/>
-                                <ComboBoxItem Content="Today"/>
-                                <ComboBoxItem Content="Last 7 days"/>
-                                <ComboBoxItem Content="Last 30 days"/>
-                            </ComboBox>
-                            <Button Content="Refresh" Click="RefreshRecords_Click" Margin="10,0,0,0"/>
-                            <TextBlock x:Name="TxtRecordCount" VerticalAlignment="Center"
-                                       Foreground="{StaticResource MutedBrush}" FontSize="11"
-                                       Margin="12,0,0,0"/>
-                        </StackPanel>
-                        <Border x:Name="PnlUndo" Visibility="Collapsed" Margin="0,6,0,0" Padding="8,5"
+                            <Grid Grid.Column="3" Margin="8,0,0,0">
+                                <TextBlock Text="&#xF073;" FontFamily="{StaticResource IconFont}"
+                                           FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                           Margin="2,0,0,0" VerticalAlignment="Center"
+                                           HorizontalAlignment="Left" IsHitTestVisible="False"/>
+                                <ComboBox x:Name="CmbIssuedFilter" Width="150"
+                                          Margin="20,0,0,0" HorizontalAlignment="Left"
+                                          SelectionChanged="RecordFilter_Changed"
+                                          ToolTip="Issued date">
+                                    <ComboBoxItem Content="Issued: any date"/>
+                                    <ComboBoxItem Content="Last 30 days"/>
+                                    <ComboBoxItem Content="Last 12 months"/>
+                                    <ComboBoxItem Content="Custom…"/>
+                                </ComboBox>
+                            </Grid>
+                            <TextBlock x:Name="TxtRecordCount" Grid.Column="5" Text="0 matches"
+                                       VerticalAlignment="Center" HorizontalAlignment="Right"
+                                       FontSize="12" Foreground="{StaticResource MutedBrush}"/>
+                        </Grid>
+                        <Border x:Name="PnlUndo" Visibility="Collapsed" Margin="0,8,0,0" Padding="8,5"
                                 CornerRadius="6" Background="{StaticResource PrimaryTintBrush}"
                                 BorderBrush="{StaticResource PrimaryBrush}" BorderThickness="1">
                             <DockPanel>
-                                <TextBlock x:Name="TxtUndo" Text="Record deleted" VerticalAlignment="Center"
-                                           FontSize="12"/>
                                 <Button Content="Undo" DockPanel.Dock="Right" Padding="12,2"
+                                        Margin="10,0,0,0" VerticalAlignment="Center"
                                         Click="UndoDelete_Click"/>
+                                <TextBlock x:Name="TxtUndo" Text="Record deleted" VerticalAlignment="Center"
+                                           FontSize="12" TextTrimming="CharacterEllipsis"/>
                             </DockPanel>
                         </Border>
                     </StackPanel>
-                    <Grid Grid.Row="2" Margin="8">
+
+                    <!-- 4.3 grid + 4.4 detail pane (D17: always visible, 340 px) -->
+                    <Grid x:Name="GridRecordsBody" Grid.Row="2" Margin="24,0,24,8">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="360"/>
+                            <ColumnDefinition Width="*" MinWidth="360"/>
+                            <ColumnDefinition Width="340"/>
                         </Grid.ColumnDefinitions>
-                        <DataGrid x:Name="LstRecords" AutoGenerateColumns="False"
-                                  CanUserAddRows="False" SelectionMode="Single"
+                        <DataGrid x:Name="LstRecords" Grid.Column="0"
+                                  AutoGenerateColumns="False"
+                                  CanUserAddRows="False" SelectionMode="Single" MinHeight="240"
+                                  IsReadOnly="True"
+                                  RowHeaderWidth="0" HeadersVisibility="Column"
+                                  VirtualizingPanel.IsVirtualizing="True"
+                                  VirtualizingPanel.VirtualizationMode="Recycling"
+                                  PreviewMouseWheel="NestedGrid_MouseWheel"
                                   CellStyle="{StaticResource BatchCell}"
                                   SelectionChanged="Record_Selected">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Employee" Binding="{Binding Name}" Width="150">
-                                    <DataGridTextColumn.ElementStyle>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                                        </Style>
-                                    </DataGridTextColumn.ElementStyle>
-                                </DataGridTextColumn>
-                                <DataGridTextColumn Header="Employee ID" Binding="{Binding Uid}" Width="100"/>
-                                <DataGridTextColumn Header="Position" Binding="{Binding Position}" Width="130">
-                                    <DataGridTextColumn.ElementStyle>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                                        </Style>
-                                    </DataGridTextColumn.ElementStyle>
-                                </DataGridTextColumn>
-                                <DataGridTextColumn Header="Contract" Binding="{Binding ContractType}" Width="90"/>
-                                <DataGridTextColumn Header="Last issued" Binding="{Binding LastIssued}" Width="115"/>
-                                <DataGridTextColumn Header="Valid until" Binding="{Binding ValidUntil}" Width="95"/>
-                                <DataGridTemplateColumn Header="Status" Width="95">
+                                <DataGridTemplateColumn Header="Employee" Width="*" MinWidth="180"
+                                                        SortMemberPath="Name">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
-                                            <Border CornerRadius="8" Padding="7,1" HorizontalAlignment="Center"
-                                                    Background="{Binding BadgeBrush}">
-                                                <TextBlock Text="{Binding BadgeText}" FontSize="10"
-                                                           Foreground="White"/>
-                                            </Border>
+                                            <Grid Margin="4,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Width="28" Height="32" CornerRadius="3"
+                                                        Background="{StaticResource PanelBrush}"
+                                                        BorderBrush="{StaticResource BorderBrush}"
+                                                        BorderThickness="1" VerticalAlignment="Center">
+                                                    <Grid>
+                                                        <TextBlock Text="{Binding Initials}" FontSize="9"
+                                                                   Foreground="{StaticResource MutedBrush}"
+                                                                   HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center"/>
+                                                        <Image x:Name="ImgEmpThumb" Stretch="Uniform"
+                                                               Loaded="RecThumb_Loaded"/>
+                                                    </Grid>
+                                                </Border>
+                                                <controls:HighlightText Grid.Column="1" Margin="8,0,0,0"
+                                                    VerticalAlignment="Center" Text="{Binding Name}"
+                                                    Highlight="{Binding SearchTerm}"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Employee ID" Width="95"
+                                                        SortMemberPath="Uid">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <controls:HighlightText Margin="6,0" VerticalAlignment="Center"
+                                                FontFamily="{StaticResource MonoFontFamily}" FontSize="11"
+                                                Text="{Binding Uid}" Highlight="{Binding SearchTerm}"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Position" Binding="{Binding Position, Mode=OneWay}" Width="*">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Contract" Binding="{Binding ContractType, Mode=OneWay}" Width="90"/>
+                                <DataGridTextColumn Width="100" SortMemberPath="IssuedDate">
+                                    <DataGridTextColumn.Header>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="Issued on"/>
+                                            <TextBlock Text="&#x2193;" FontSize="9" Margin="3,1,0,0"
+                                                       Foreground="{StaticResource MutedBrush}"/>
+                                        </StackPanel>
+                                    </DataGridTextColumn.Header>
+                                    <DataGridTextColumn.Binding>
+                                        <Binding Path="IssuedOn" Mode="OneWay"/>
+                                    </DataGridTextColumn.Binding>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Valid until" Binding="{Binding ValidUntil, Mode=OneWay}" Width="95"/>
+                                <DataGridTemplateColumn Header="Validity" Width="125">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <ContentControl Content="{Binding}"
+                                                            ContentTemplate="{StaticResource RecPillTemplate}"
+                                                            HorizontalAlignment="Left"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <Border Grid.Column="1" Margin="10,0,0,0" CornerRadius="8" Padding="10"
-                                Background="{StaticResource WhiteBrush}"
-                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+
+                        <!-- Detail pane: muted header, fields + history, fixed actions -->
+                        <Border x:Name="PnlRecDetail" Grid.Column="1" Background="{StaticResource BackgroundBrush}"
+                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,0">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
-                                <Border Height="150" CornerRadius="6" Background="{StaticResource PanelBrush}"
-                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+                                <Border Grid.Row="0" Background="{StaticResource PanelBrush}" Padding="16,10">
                                     <Grid>
-                                        <Image x:Name="ImgRecPreview" Stretch="Uniform" Margin="4"/>
-                                        <TextBlock x:Name="TxtRecPreviewEmpty" Text="No card image"
-                                                   Foreground="{StaticResource MutedBrush}"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="100" Height="158" CornerRadius="6"
+                                                Background="{StaticResource WhiteBrush}"
+                                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+                                            <Grid>
+                                                <Image x:Name="ImgRecPreview" Stretch="Uniform" Margin="6"/>
+                                                <TextBlock x:Name="TxtRecPreviewEmpty" Text="No card image"
+                                                           Foreground="{StaticResource MutedBrush}" FontSize="11"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="TxtRecordInfo" FontSize="16" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock x:Name="TxtRecPosition" FontSize="12"
+                                                       Foreground="{StaticResource MutedBrush}"
+                                                       TextTrimming="CharacterEllipsis" Margin="0,2,0,3"/>
+                                            <Border x:Name="PnlRecPill" CornerRadius="10" Padding="8,2"
+                                                    BorderThickness="1" HorizontalAlignment="Left">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock x:Name="TxtRecPillIcon" FontFamily="{StaticResource IconFont}"
+                                                               FontSize="9" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                    <TextBlock x:Name="TxtRecPillText" FontSize="10"
+                                                               VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Border>
+                                            <StackPanel Margin="0,8,0,0">
+                                                <Button x:Name="BtnOpenPreview" Click="OpenPreview_Click"
+                                                        Height="22" Padding="0" FontSize="11"
+                                                        Style="{StaticResource GhostButton}"
+                                                        HorizontalContentAlignment="Left">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="&#xF065;" FontFamily="{StaticResource IconFont}"
+                                                                   FontSize="10" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="Open full preview" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button x:Name="BtnShowFile" Click="ShowCardFile_Click"
+                                                        Height="22" Padding="0" FontSize="11" Margin="0,2,0,0"
+                                                        Style="{StaticResource GhostButton}"
+                                                        HorizontalContentAlignment="Left">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="&#xF15B;" FontFamily="{StaticResource IconFont}"
+                                                                   FontSize="10" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="Show card file" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button x:Name="BtnEditPhotoCard" Click="EditPhotoCard_Click"
+                                                        Height="22" Padding="0" FontSize="11" Margin="0,2,0,0"
+                                                        Style="{StaticResource GhostButton}"
+                                                        HorizontalContentAlignment="Left">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="&#xF040;" FontFamily="{StaticResource IconFont}"
+                                                                   FontSize="10" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="Edit photo and card…" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+                                            </StackPanel>
+                                        </StackPanel>
                                     </Grid>
                                 </Border>
-                                <Border x:Name="PnlEditBanner" Grid.Row="1" CornerRadius="6" Margin="0,8,0,0"
-                                        Padding="10,7" Visibility="Collapsed"
-                                        Background="{StaticResource PrimaryTintBrush}"
-                                        BorderBrush="{StaticResource PrimaryBrush}" BorderThickness="1">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock x:Name="TxtEditBanner" TextWrapping="Wrap"
-                                                   VerticalAlignment="Center" FontSize="12"/>
-                                        <Button Content="Re-issue" Click="ReissueBanner_Click"
-                                                Margin="10,0,0,0" Padding="12,3"/>
+                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Margin="16,6,16,6">
+                                        <Border x:Name="PnlEditBanner" CornerRadius="6" Padding="10,7"
+                                                Visibility="Collapsed" Margin="0,0,0,12"
+                                                Background="{StaticResource PrimaryTintBrush}"
+                                                BorderBrush="{StaticResource PrimaryBrush}" BorderThickness="1">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="TxtEditBanner" Grid.Column="0" TextWrapping="Wrap"
+                                                           VerticalAlignment="Center" FontSize="12"/>
+                                                <Button Grid.Column="1" Content="Re-issue" Click="ReissueBanner_Click"
+                                                        Margin="10,0,0,0" Padding="12,3" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+                                        <StackPanel x:Name="DtlDetails"/>
+                                        <TextBlock Text="History" FontSize="12" FontWeight="SemiBold"
+                                                   Margin="0,14,0,2"/>
+                                        <ItemsControl x:Name="LstHistory"
+                                                      ItemTemplate="{StaticResource HistoryItemTemplate}"/>
+                                        <TextBlock x:Name="TxtHistoryEmpty" Text="No history yet."
+                                                   FontSize="11" FontStyle="Italic"
+                                                   Foreground="{StaticResource MutedBrush}"
+                                                   Margin="0,4,0,0"/>
                                     </StackPanel>
-                                </Border>
-                                <TabControl Grid.Row="2" Margin="0,8,0,0">
-                                    <TabItem Header="Details">
-                                        <StackPanel x:Name="DtlDetails" Margin="4"/>
-                                    </TabItem>
-                                    <TabItem Header="Files">
-                                        <StackPanel x:Name="DtlFiles" Margin="4"/>
-                                    </TabItem>
-                                    <TabItem Header="History">
-                                        <ListBox x:Name="LstHistory" Margin="4"/>
-                                    </TabItem>
-                                </TabControl>
+                                </ScrollViewer>
+                                <StackPanel Grid.Row="2" Margin="16,0,16,8">
+                                    <UniformGrid Columns="2">
+                                        <Button x:Name="BtnReprint" Click="Reprint_Click"
+                                                Style="{StaticResource PrimaryButton}" Height="32"
+                                                Margin="0,0,4,4" IsEnabled="False"
+                                                ToolTip="Rebuild the stored card exactly (Ctrl+P)">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xF02F;" FontFamily="{StaticResource IconFont}"
+                                                           FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="Reprint" VerticalAlignment="Center"/>
+                                                <TextBlock Text="Ctrl+P" FontSize="10" Opacity="0.65"
+                                                           Margin="8,1,0,0" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="BtnReissue" Click="Reissue_Click"
+                                                Style="{StaticResource SecondaryButton}" Height="32"
+                                                Margin="4,0,0,4" IsEnabled="False"
+                                                ToolTip="Issue again from a new print date">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xF01E;" FontFamily="{StaticResource IconFont}"
+                                                           FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="Re-issue…" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="BtnEditRec" Click="EditRecord_Click"
+                                                Style="{StaticResource SecondaryButton}" Height="32"
+                                                Margin="0,0,4,0" IsEnabled="False"
+                                                ToolTip="Edit details only (F2)">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xF044;" FontFamily="{StaticResource IconFont}"
+                                                           FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="Edit" VerticalAlignment="Center"/>
+                                                <TextBlock Text="F2" FontSize="10" Opacity="0.65"
+                                                           Margin="8,1,0,0" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="BtnExportRec" Click="ExportRecord_Click"
+                                                Style="{StaticResource SecondaryButton}" Height="32"
+                                                Margin="4,0,0,0" IsEnabled="False">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xF019;" FontFamily="{StaticResource IconFont}"
+                                                           FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                <TextBlock Text="Save card as…" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </UniformGrid>
+                                    <Grid Margin="0,8,0,0">
+                                        <Rectangle Height="1" VerticalAlignment="Top"
+                                                   Stroke="{StaticResource BorderBrush}"
+                                                   StrokeDashArray="4,3"/>
+                                        <DockPanel Margin="0,6,0,0">
+                                            <Button x:Name="BtnDeleteRec" DockPanel.Dock="Right"
+                                                    Click="DeleteRecord_Click"
+                                                    Style="{StaticResource DestructiveOutlineButton}"
+                                                    Height="30" IsEnabled="False"
+                                                    ToolTip="Move to Deleted records for 30 days (Del)">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="&#xF2ED;" FontFamily="{StaticResource IconFont}"
+                                                               FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="Delete…" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <TextBlock Text="Kept in Deleted records for 30 days"
+                                                       FontSize="11" VerticalAlignment="Center"
+                                                       Foreground="{StaticResource MutedBrush}"/>
+                                        </DockPanel>
+                                    </Grid>
+                                </StackPanel>
                             </Grid>
                         </Border>
                     </Grid>
-                    <StackPanel x:Name="PnlRecActions" Grid.Row="3" Orientation="Horizontal"
-                                Margin="8,4,8,0" VerticalAlignment="Center"
-                                Background="{StaticResource PanelBrush}">
-                        <Button Content="Reprint" Click="Reprint_Click" IsEnabled="False" x:Name="BtnReprint"/>
-                        <Button Content="Re-issue" Click="Reissue_Click" Margin="8,0,0,0" IsEnabled="False" x:Name="BtnReissue"/>
-                        <Button Content="Edit" Click="EditRecord_Click" Margin="8,0,0,0" IsEnabled="False" x:Name="BtnEditRec"/>
-                        <Button Content="Save card as" Click="ExportRecord_Click" Margin="8,0,0,0" IsEnabled="False" x:Name="BtnExportRec"/>
-                        <Button Content="Show card file" Click="ShowCardFile_Click" Margin="8,0,0,0" IsEnabled="False" x:Name="BtnShowFile"/>
-                        <Button Content="Delete" Click="DeleteRecord_Click" Margin="8,0,0,0" IsEnabled="False" x:Name="BtnDeleteRec"/>
-                        <TextBlock x:Name="TxtRecordInfo" VerticalAlignment="Center" Margin="16,0,0,0"/>
-                    </StackPanel>
-                    <StackPanel x:Name="PnlRecTools" Grid.Row="4" Orientation="Horizontal"
-                                Margin="8,0,8,8" Background="{StaticResource PanelBrush}">
-                        <Button Content="Export CSV" Click="ExportCsv_Click"/>
-                        <Button Content="Export JSON" Click="ExportJson_Click" Margin="6,0,0,0"/>
-                        <Button Content="Back up now" Click="BackupDb_Click" Margin="6,0,0,0"/>
-                        <Button Content="Restore..." Click="RestoreDb_Click" Margin="6,0,0,0"/>
-                        <Button Content="Deleted records..." Click="DeletedRecords_Click" Margin="6,0,0,0"/>
-                        <Button Content="Clear all..." Style="{StaticResource DestructiveOutlineButton}" Click="ClearAll_Click" Margin="16,0,0,0" Foreground="{StaticResource ErrorBrush}"/>
-                    </StackPanel>
                 </Grid>
+                </ScrollViewer>
 
                 <!-- ===== SETTINGS ===== -->
                 <ScrollViewer x:Name="PageSettings" Visibility="Collapsed"
@@ -1918,6 +2340,15 @@
                                 <TextBlock Text=".idbackup files contain the database, photos, and card images. Settings are not included."
                                            FontSize="11" Foreground="{StaticResource MutedBrush}"
                                            TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </GroupBox>
+                        <GroupBox Header="Danger zone" Margin="0,0,0,10">
+                            <StackPanel Margin="8">
+                                <TextBlock Text="Permanently deletes every employee, card, photo and batch. A full backup is saved first."
+                                           FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                           TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                <Button Content="Clear all data…" Style="{StaticResource DestructiveOutlineButton}"
+                                        Click="ClearAll_Click" HorizontalAlignment="Left"/>
                             </StackPanel>
                         </GroupBox>
                         <TextBlock x:Name="TxtSettingsStatus" Text="" FontSize="11"

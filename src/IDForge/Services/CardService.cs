@@ -240,6 +240,18 @@ public sealed class CardService : IDisposable
             png = Path.Combine(outDir, $"{safe}_v{issue.Version}.png");
         }
 
+        using var card = BuildIssueCard(emp, issue, cutout);
+        Exporter.ExportPng(card, png);
+        Exporter.ExportPdf(card, pdf);
+        return (pdf, png);
+    }
+
+    /// <summary>
+    /// Renders the stored card for an employee+issue exactly as issued
+    /// (J-D: stored per-issue photo is canonical). Caller disposes the bitmap.
+    /// </summary>
+    internal SKBitmap BuildIssueCard(Employee emp, CardIssue issue, SKBitmap? cutout = null)
+    {
         SKBitmap? window = null;
         // J-D: the stored per-issue photo is canonical — it reproduces the
         // original issue exactly and survives the source photo being moved.
@@ -259,12 +271,23 @@ public sealed class CardService : IDisposable
             var cached = LoadCachedPhoto(emp.PhotoPath);
             if (cached != null) window = PhotoPipeline.ComposeWindow(cached, WindowComposer.CenterCover(cached));
         }
-
-        using var card = RenderCard(emp.Name, emp.BloodGroup, emp.Position,
+        return RenderCard(emp.Name, emp.BloodGroup, emp.Position,
             emp.Uid, emp.ContractType, issue.PrintDate, window);
-        Exporter.ExportPng(card, png);
-        Exporter.ExportPdf(card, pdf);
-        return (pdf, png);
+    }
+
+    /// <summary>
+    /// "Save card as…" (records parity D11): writes a single PNG or PDF copy of
+    /// the stored card to the chosen path. Returns the path written.
+    /// </summary>
+    public string ExportCardAs(Employee emp, CardIssue issue, string path, bool pdf)
+    {
+        path = Path.GetFullPath(path);
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        using var card = BuildIssueCard(emp, issue);
+        if (pdf) Exporter.ExportPdf(card, path);
+        else Exporter.ExportPng(card, path);
+        return path;
     }
 
     // ---------- records management ----------

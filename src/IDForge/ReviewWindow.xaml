@@ -478,12 +478,16 @@
 
                             <!-- Photo -->
                             <TextBlock Text="Photo" Style="{StaticResource FieldLabel}" Margin="0,14,0,0"/>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBox x:Name="TxtPhoto" IsReadOnly="True" Style="{StaticResource InputTextBox}"/>
-                                <Button Content="Replace…" Style="{StaticResource SecondaryButton}"
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="TxtPhoto" Grid.Column="0" IsReadOnly="True" Style="{StaticResource InputTextBox}"/>
+                                <Button Grid.Column="1" Content="Replace…" Style="{StaticResource SecondaryButton}"
                                         Margin="8,0,0,0" Padding="10,0" Click="BrowsePhoto_Click"
                                         ToolTip="Choose a different photo file"/>
-                            </StackPanel>
+                            </Grid>
                             <TextBlock x:Name="TxtPhotoStatus" Foreground="{StaticResource ErrorBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
 
                             <!-- Photo position and size + background radios (shared panel) -->

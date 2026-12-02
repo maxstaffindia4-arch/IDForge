@@ -116,9 +116,10 @@ public class Phase6Tests
                 w.RefreshRecordsPublic();
                 Assert.Equal(2, grid.Items.Cast<object>().Count());
 
-                // contract filter
+                // contract filter — select by content (order: Any, Contractual, Permanent)
                 var cmb = (ComboBox)w.FindName("CmbContractFilter")!;
-                cmb.SelectedIndex = 2;   // Contractual
+                cmb.SelectedItem = cmb.Items.Cast<ComboBoxItem>()
+                    .First(i => (string)i.Content == "Contractual");
                 Assert.Single(grid.Items.Cast<object>());
                 cmb.SelectedIndex = 0;
 
@@ -177,6 +178,9 @@ public class Phase6Tests
             var w = WindowWithRecords(Emp("81000004", "Shortcut Target"));
             try
             {
+                // Auto-select enables the action buttons; clear the selection so
+                // Ctrl+P / Ctrl+Shift+R don't open real dialogs on the STA thread.
+                ((DataGrid)w.FindName("LstRecords")!).SelectedItem = null;
                 Assert.True(w.TryHandleShortcut(System.Windows.Input.Key.F,
                     System.Windows.Input.ModifierKeys.Control));
                 Assert.True(w.TryHandleShortcut(System.Windows.Input.Key.P,

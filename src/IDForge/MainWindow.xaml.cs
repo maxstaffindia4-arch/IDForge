@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -39,6 +40,18 @@ public partial class MainWindow : Window
     // Records state
     private Employee? _selectedEmployee;
     private CardIssue? _selectedIssue;
+
+    // New card popup (records parity §5.3, D9/D13): PageNewCard is reparented
+    // into this window so the popup is literally the same layout.
+    private NewCardPopupWindow? _popupWindow;
+    private string? _popupIssuedUid;
+    private string _areaBeforePopup = "records";
+    /// <summary>Test seam: when set and returns true, the popup is shown by the
+    /// override (e.g. modeless) and ShowDialog is skipped.</summary>
+    internal static Func<NewCardPopupWindow, bool>? PopupShowOverride;
+    /// <summary>Dialogs opened from the New card form must be owned by the
+    /// popup while it is up, or they can surface behind it.</summary>
+    private Window DialogOwner => (Window?)_popupWindow ?? this;
 
     // Batch state — rows are persisted to BatchSessions/BatchRows (plan §7).
     private readonly System.Collections.ObjectModel.ObservableCollection<BatchRow> _batchRows = new();
@@ -98,15 +111,13 @@ public partial class MainWindow : Window
         _spinnerTimer.Tick += (_, _) => SpinBatchIcons();
         DgBatch.SelectionChanged += (_, _) =>
         {
-            // Grid selection is the single-select source; the Select checkbox
-            // mirrors it. Checking boxes directly does not move grid selection.
-            var sel = DgBatch.SelectedItem as BatchRow;
-            foreach (var r in _batchRows)
-                if (r.IsSelected != ReferenceEquals(r, sel)) r.IsSelected = ReferenceEquals(r, sel);
+            // Multi-select is checkbox-driven (BatchRow.IsSelected); grid
+            // selection only moves the "current" row and must not clear checks.
             UpdateBatchFooter();
         };
         PnlBatchToolbar.SizeChanged += (_, _) => UpdateBatchToolbarLayout();
         TxtName.TextChanged += (_, _) => UpdateNameHint();
+        WireDataToolsPopup();
         InitShell();
 
         // J-E: auto-purge deleted records once at startup; the count is
@@ -160,6 +171,7 @@ public partial class MainWindow : Window
 
     /// <summary>Refreshes row thumbnails/previews — callable from ReviewWindow.</summary>
     internal void RefreshBatchThumbsPublic() => RefreshBatchThumbs();
+    internal void RefreshBatchDerivedForTest() => RefreshBatchDerived();
 
     /// <summary>Test seam: attaches the same per-row change hooks the add paths use.</summary>
     internal void WatchBatchRow(BatchRow row) => HookRow(row);
@@ -187,23 +199,33 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>Test hook: skip the modal "resume batch?" prompt (headless tests).</summary>
+    /// <summary>Test hook: replace the modal "resume batch?" prompt (headless tests).</summary>
     public static bool SkipResumePrompt;
+
+    /// <summary>Test hook: replace the resume prompt's confirm dialog. Arg = open row count.</summary>
+    internal static Func<int, bool>? ConfirmResumeBatch;
 
     /// <summary>Test hook: skip re-processing the draft's photo (native pipeline, headless tests).</summary>
     public static bool SkipDraftPhotoRestore;
 
-    private void MaybeOfferResume()
+    internal void MaybeOfferResume()
     {
         if (SkipResumePrompt) return;
         var sess = _svc.Store.LatestOpenSession();
         if (sess == null) return;
         var entries = _svc.Store.BatchRows(sess.Id);
         if (entries.Count == 0) { _svc.Store.CompleteBatchSession(sess.Id); return; }
-        var ok = IDForge.Dialogs.AppDialog.Confirm(this, "Unfinished batch",
-            Messages.ResumeBatchHeading, Messages.ResumeBatchBody(entries.Count),
-            "Resume");
-        if (!ok) return;
+        var ok = ConfirmResumeBatch?.Invoke(entries.Count)
+            ?? IDForge.Dialogs.AppDialog.Confirm(this, "Unfinished batch",
+                Messages.ResumeBatchHeading, Messages.ResumeBatchBody(entries.Count),
+                "Resume");
+        if (!ok)
+        {
+            // Cancel = dismiss: don't offer again at startup. The session stays
+            // listed under Manage batches, just no longer "Open".
+            _svc.Store.CompleteBatchSession(sess.Id);
+            return;
+        }
         _batchSessionId = sess.Id;
         _batchSessionName = sess.Name;
         foreach (var e in entries)
@@ -360,26 +382,26 @@ public partial class MainWindow : Window
         return (name, blood, position, uid, contract, printDate);
     }
 
-    /// <summary>Digits only — letters and symbols never reach the field.</summary>
+    /// <summary>Letters and digits only — symbols never reach the field.</summary>
     private void Uid_PreviewTextInput(object sender, TextCompositionEventArgs e)
-        => e.Handled = e.Text.Any(c => !char.IsDigit(c));
+        => e.Handled = e.Text.Any(c => !char.IsLetterOrDigit(c));
 
     /// <summary>
-    /// Keeps the field digits-only (covers paste, which bypasses
+    /// Keeps the field to letters and digits (covers paste, which bypasses
     /// PreviewTextInput) and strips a pasted "UID" prefix — the prefix is
     /// added to the card for the operator.
     /// </summary>
     private void Uid_TextChanged(object sender, TextChangedEventArgs e)
     {
-        var digits = new string(TxtUid.Text.Where(char.IsDigit).ToArray());
-        if (digits.Length > Core.Uid.MaxLength) digits = digits[..Core.Uid.MaxLength];
-        if (digits != TxtUid.Text)
+        var uid = Core.Uid.Normalize(new string(TxtUid.Text.Where(char.IsLetterOrDigit).ToArray())) ?? "";
+        if (uid.Length > Core.Uid.MaxLength) uid = uid[..Core.Uid.MaxLength];
+        if (uid != TxtUid.Text)
         {
             var caret = TxtUid.CaretIndex;
-            TxtUid.Text = digits;
-            TxtUid.CaretIndex = Math.Min(caret, digits.Length);
+            TxtUid.Text = uid;
+            TxtUid.CaretIndex = Math.Min(caret, uid.Length);
         }
-        TxtUidCount.Text = $"{digits.Length} / {Core.Uid.MaxLength}";
+        TxtUidCount.Text = $"{uid.Length} / {Core.Uid.MaxLength}";
         UpdateUidStatus();
         NewCardUiChanged();
     }
@@ -395,7 +417,7 @@ public partial class MainWindow : Window
     /// <summary>Catalogue wording: length error, existing-card error, or "new employee".</summary>
     private void UpdateUidStatus()
     {
-        var digits = new string(TxtUid.Text.Where(char.IsDigit).ToArray());
+        var digits = new string(TxtUid.Text.Where(char.IsLetterOrDigit).ToArray());
         string msg = "";
         Brush? color = null;
         Employee? dup = null;
@@ -403,7 +425,7 @@ public partial class MainWindow : Window
         {
             if (!Core.Uid.IsValid(digits))
             {
-                msg = $"Employee ID must be {Core.Uid.MinLength} to {Core.Uid.MaxLength} digits. " +
+                msg = $"Employee ID must be {Core.Uid.MinLength} to {Core.Uid.MaxLength} letters or digits. " +
                       $"You've entered {digits.Length}.";
                 color = FindResource("ErrorBrush") as Brush ?? Brushes.Red;
             }
@@ -462,7 +484,7 @@ public partial class MainWindow : Window
         var f = GetForm();
         error = "";
         if (f.name.Length < 2) { error = "Name is required (min 2 characters)."; return false; }
-        if (!Core.Uid.IsValid(f.uid)) { error = $"UID must be digits only ({Core.Uid.MinLength}-{Core.Uid.MaxLength} characters)."; return false; }
+        if (!Core.Uid.IsValid(f.uid)) { error = $"UID must be {Core.Uid.MinLength}-{Core.Uid.MaxLength} letters or digits."; return false; }
         if (!Config.Positions.Contains(f.position)) { error = "Select a position."; return false; }
         if (!Config.BloodGroups.Contains(f.blood)) { error = "Select a blood group."; return false; }
         // name fit check happens in render (throws)
@@ -859,14 +881,14 @@ public partial class MainWindow : Window
 
     private void SaveDraftNow()
     {
-        if (!_shellReady) return;
+        if (!_shellReady || _popupWindow != null) return;
         var f = GetForm();
         NewCardDraft.Save(new NewCardDraft
         {
             Name = TxtName.Text.Trim(),
             Blood = f.blood,
             Position = f.position,
-            Uid = new string(TxtUid.Text.Where(char.IsDigit).ToArray()),
+            Uid = new string(TxtUid.Text.Where(char.IsLetterOrDigit).ToArray()),
             Contract = f.contract,
             PrintDate = DpPrintDate.SelectedDate?.ToString("yyyy-MM-dd") ?? "",
             BgMode = CurrentBgModeTag,
@@ -956,7 +978,7 @@ public partial class MainWindow : Window
             TxtStatus.Text = "";
             _draftPending = false;
             _draftTimer.Stop();
-            NewCardDraft.Clear();
+            if (_popupWindow == null) NewCardDraft.Clear();
             SetDraftNote("");
             UpdateTitle();
         }
@@ -1041,6 +1063,36 @@ public partial class MainWindow : Window
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
         StepPreviewZoom(e.Delta > 0 ? 0.25 : -0.25);
         e.Handled = true;
+    }
+
+    /// <summary>Nested-scroll fix: DgBatch/LstRecords sit inside the page
+    /// ScrollViewer and are measured with infinite height, so their inner
+    /// ScrollViewer has nothing to scroll vertically. Forward the wheel to the
+    /// page ScrollViewer unless the grid can still scroll its own rows.</summary>
+    private void NestedGrid_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not FrameworkElement grid) return;
+        var inner = VisualDescendants(grid).OfType<ScrollViewer>().FirstOrDefault();
+        if (inner != null && inner.ScrollableHeight > 0.5)
+        {
+            var canScroll = e.Delta > 0
+                ? inner.VerticalOffset > 0.5
+                : inner.VerticalOffset + inner.ViewportHeight < inner.ScrollableHeight - 0.5;
+            if (canScroll) return;
+        }
+        for (var cur = VisualTreeHelper.GetParent(grid); cur != null; cur = VisualTreeHelper.GetParent(cur))
+        {
+            if (cur is ScrollViewer page && page.IsVisible)
+            {
+                e.Handled = true;
+                page.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+                {
+                    RoutedEvent = UIElement.MouseWheelEvent,
+                    Source = grid
+                });
+                return;
+            }
+        }
     }
 
     /// <summary>Arrow keys move the photo 1 px; Shift+arrows 10 px.</summary>
@@ -1170,7 +1222,9 @@ public partial class MainWindow : Window
 
     private void ScheduleDraftSave()
     {
-        if (!_shellReady || _restoringDraft) return;
+        // Popup mode: the form belongs to the Re-issue/Edit-card popup — its
+        // contents must never overwrite the page's autosaved draft.
+        if (!_shellReady || _restoringDraft || _popupWindow != null) return;
         if (!_draftPending) { _draftPending = true; UpdateTitle(); }
         _draftTimer.Stop();
         _draftTimer.Start();
@@ -1178,27 +1232,36 @@ public partial class MainWindow : Window
 
     internal void UpdateStatusBar()
     {
-        var count = _svc?.Store.AllEmployees().Count ?? 0;
-        TxtStatusCount.Text = $"{count} record{(count == 1 ? "" : "s")}";
+        var emps = _svc?.Store.AllEmployees() ?? new List<Employee>();
+        var count = emps.Count;
+        // D4: "N cards on record · N expire this month" — expiry = latest
+        // issue's ValidUntil falling inside the current Dhaka month.
+        var today = Validity.TodayInDhaka();
+        var expMonth = 0;
+        if (_svc != null)
+            foreach (var emp in emps)
+            {
+                var i = _svc.Store.LatestIssue(emp.Id);
+                if (i != null && i.ValidUntil.Year == today.Year && i.ValidUntil.Month == today.Month)
+                    expMonth++;
+            }
+        TxtStatusCount.Text =
+            $"{count} card{(count == 1 ? "" : "s")} on record · {expMonth} expire{(expMonth == 1 ? "s" : "")} this month";
         TxtStatusBackup.Text = AppSettings.LastBackupAt is { } t
             ? $"Last backup {t:dd/MM/yyyy}" : "No backup yet";
         TxtLastBackup.Text = AppSettings.LastBackupAt is { } t2
             ? $"{t2:dd/MM/yyyy} at {t2:HH:mm}" : "Never";
-        // Phase 7: warn in the status bar and nav panel when there is no
-        // backup or the last one is 7+ days old.
+        // The backup-age warning lives on the nav card (TxtBackupAgeWarn);
+        // the status bar always shows the plain last-backup date (D4).
         var backupAge = AppSettings.LastBackupAt is { } lb ? (DateTime.Now - lb).Days : -1;
         var backupStale = backupAge < 0 || backupAge >= Messages.BackupAgeWarningDays;
         if (backupStale)
         {
-            var warn = Messages.BackupAgeWarning(Math.Max(backupAge, 0));
-            TxtStatusBackup.Text = warn;
-            TxtStatusBackup.Foreground = (Brush)FindResource("WarningBrush");
-            TxtBackupAgeWarn.Text = warn;
+            TxtBackupAgeWarn.Text = Messages.BackupAgeWarning(Math.Max(backupAge, 0));
             TxtBackupAgeWarn.Visibility = Visibility.Visible;
         }
         else
         {
-            TxtStatusBackup.Foreground = (Brush)FindResource("MutedBrush");
             TxtBackupAgeWarn.Visibility = Visibility.Collapsed;
         }
         // §4.4/decision 8 + FIX 4: one build version everywhere; About moved
@@ -1676,17 +1739,18 @@ public partial class MainWindow : Window
         return dir;
     }
 
-    /// <summary>Prompts for the PNG destination; null = user cancelled.</summary>
-    private string? PickCardImagePath(string defaultName)
+    /// <summary>Prompts for the card image destination; null = user cancelled.
+    /// pdf=true switches the dialog to PDF (Save card as…, D11).</summary>
+    private string? PickCardImagePath(string defaultName, bool pdf = false)
     {
         var dlg = new SaveFileDialog
         {
-            Title = "Save card image",
-            Filter = "PNG image (*.png)|*.png",
+            Title = pdf ? "Save card as PDF" : "Save card image",
+            Filter = pdf ? "PDF document (*.pdf)|*.pdf" : "PNG image (*.png)|*.png",
             FileName = defaultName,
             InitialDirectory = DefaultCardDir()
         };
-        return dlg.ShowDialog(this) == true ? dlg.FileName : null;
+        return dlg.ShowDialog(DialogOwner) == true ? dlg.FileName : null;
     }
 
     /// <summary>
@@ -1694,7 +1758,7 @@ public partial class MainWindow : Window
     /// stored photo (J-D), the cutout, transform, nudges and bg mode are
     /// restored so the operator can adjust settings and issue a new version.
     /// </summary>
-    private void LoadEmployeeIntoNewCard(Employee emp)
+    private void LoadEmployeeIntoNewCard(Employee emp, DateOnly? printDate = null)
     {
         ShowArea("newcard");
         _editingEmployee = emp;
@@ -1706,6 +1770,10 @@ public partial class MainWindow : Window
         RadContractContract.IsChecked = emp.ContractType != "Permanent";
 
         var issue = _svc.Store.LatestIssue(emp.Id);
+        // D9/D13: re-issue prefills print date = today; edit-photo-and-card
+        // keeps the last issue's print date (a correction, not a renewal).
+        DpPrintDate.SelectedDate = (printDate ?? issue?.PrintDate
+            ?? Validity.TodayInDhaka()).ToDateTime(TimeOnly.MinValue);
         var settings = IDForge.Core.Issuing.StoredPhotos.ReadSettings(issue?.PhotoSettingsJson);
         var cutout = issue?.PhotoCutoutPath != null
             ? IDForge.Core.Issuing.StoredPhotos.LoadCutout(_svc.PhotoCacheDir, issue.PhotoCutoutPath)
@@ -1745,6 +1813,87 @@ public partial class MainWindow : Window
         UpdateUidStatus();
     }
 
+    // ---------------- New card popup (parity §5.3) ----------------
+
+    /// <summary>
+    /// Opens the New card form in a popup window prefilled with the record.
+    /// reissue=true sets the print date to today (D9); false keeps the last
+    /// issue's print date for photo/position corrections (D13).
+    /// </summary>
+    private void OpenNewCardPopup(Employee emp, bool reissue)
+    {
+        if (_popupWindow != null) { _popupWindow.Activate(); return; }
+        _areaBeforePopup = _area;
+        SaveDraftNow();   // persist the page's in-progress draft before prefill
+        var popup = new NewCardPopupWindow
+        {
+            // Owner requires a previously-shown window (tests create unshown
+            // windows); in the running app this is always set.
+            Owner = IsLoaded ? this : null,
+            Title = reissue ? $"Re-issue {emp.Name}'s card" : $"Edit photo and card — {emp.Name}"
+        };
+        _popupWindow = popup;
+        _popupIssuedUid = null;
+        popup.PreviewKeyDown -= PopupKeyDown;
+        popup.PreviewKeyDown += PopupKeyDown;
+        popup.Closed += PopupClosed;
+        // ContentControl.Content cannot adopt a visual that still has a
+        // visual parent — detach PageNewCard from PagesHost first.
+        PagesHost.Children.Remove(PageNewCard);
+        popup.Content = PageNewCard;   // reparents the whole New card page
+        LoadEmployeeIntoNewCard(emp,
+            printDate: reissue ? Validity.TodayInDhaka() : (DateOnly?)null);
+        if (PopupShowOverride?.Invoke(popup) != true)
+            popup.ShowDialog();
+    }
+
+    private void PopupKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) { _popupWindow?.Close(); e.Handled = true; return; }
+        // Enter issues — but only from a text field/radio, never from a Button
+        // (which would double-fire its own Click) or an open dropdown.
+        var fe = Keyboard.FocusedElement;
+        if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None &&
+            fe is TextBoxBase or RadioButton or null)
+        {
+            Save_Click(this, null!);
+            e.Handled = true;
+            return;
+        }
+        if (TryHandleAppKey(e.Key)) e.Handled = true;   // F1 help
+    }
+
+    /// <summary>Returns PageNewCard to the page host and restores the draft
+    /// the operator had before the popup opened.</summary>
+    private void PopupClosed(object? sender, EventArgs e)
+    {
+        var popup = _popupWindow;
+        _popupWindow = null;
+        if (popup == null) return;
+        popup.PreviewKeyDown -= PopupKeyDown;
+        popup.Closed -= PopupClosed;
+        popup.Content = null;
+        if (PageNewCard.Parent != PagesHost)
+            PagesHost.Children.Insert(0, PageNewCard);
+        PageNewCard.Visibility = Visibility.Collapsed;
+        var issuedUid = _popupIssuedUid;
+        _popupIssuedUid = null;
+        var target = _areaBeforePopup;
+        ShowArea(target);
+        RestoreDraft();
+        if (issuedUid != null && target == "records")
+        {
+            var row = LstRecords.Items.OfType<RecordRow>()
+                .FirstOrDefault(r => r.Emp.Uid == issuedUid);
+            if (row != null)
+            {
+                LstRecords.SelectedItem = row;
+                LstRecords.ScrollIntoView(row);
+            }
+        }
+        UpdateStatusBar();
+    }
+
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
         if (_cutout == null) { SetStatus("Add a photo first."); return; }
@@ -1760,7 +1909,7 @@ public partial class MainWindow : Window
             var choice = "";
             var dlg = new IDForge.Dialogs.AppDialog
             {
-                Owner = this, Title = "Duplicate Employee ID",
+                Owner = DialogOwner, Title = "Duplicate Employee ID",
                 Heading = Messages.DuplicateUidHeading
             };
             dlg.SetBodyText(Messages.DuplicateUidBody(f.uid, existing.Name) +
@@ -1776,8 +1925,8 @@ public partial class MainWindow : Window
 
         var validUntil = Validity.CalculateValidUntil(f.printDate, f.contract);
         var isReissue = existing != null;
-        if (!EnsureIssueOutputFolder(this)) return;
-        if (!IssueDialogs.ConfirmIssue(this, f.name, f.uid, validUntil, isReissue)) return;
+        if (!EnsureIssueOutputFolder(DialogOwner)) return;
+        if (!IssueDialogs.ConfirmIssue(DialogOwner, f.name, f.uid, validUntil, isReissue)) return;
 
         SKBitmap? cutout;
         WindowTransform? transform;
@@ -1816,10 +1965,24 @@ public partial class MainWindow : Window
             if (!outcome.Success)
             {
                 SetStatus($"Issue failed ({outcome.Step}): {outcome.Error}");
-                IssueDialogs.ShowIssueFailed(this, outcome.Step ?? "issue", outcome.Error ?? "unknown");
+                IssueDialogs.ShowIssueFailed(DialogOwner, outcome.Step ?? "issue", outcome.Error ?? "unknown");
                 return;
             }
             var issue = outcome.Issue!;
+            // D18: every issue/re-issue lands in the record's history timeline.
+            var issuedEmp = _svc.Store.FindEmployeeByUid(f.uid);
+            if (issuedEmp != null)
+                _svc.Store.LogAudit(issuedEmp.Id, isReissue ? "reissue" : "issue",
+                    $"Issued v{issue.Version}, valid until {issue.ValidUntil:dd/MM/yyyy}");
+            if (_popupWindow != null)
+            {
+                // Issued from the Re-issue / Edit-photo popup: close it and
+                // land back on Records with the row selected.
+                _editBannerEmployeeId = 0;
+                _popupIssuedUid = f.uid;
+                _popupWindow.Close();
+                return;
+            }
             var savedFiles = outcome.PdfPath != null
                 ? $"{outcome.PngPath}\n{outcome.PdfPath}" : outcome.PngPath;
             SetStatus($"Issued v{issue.Version} — valid until {issue.ValidUntil:MMMM yyyy}.\nSaved: {savedFiles}");
@@ -1860,7 +2023,7 @@ public partial class MainWindow : Window
 
     // ---------------- records ----------------
 
-    private sealed record RecordRow(Employee Emp, CardIssue? Issue)
+    internal sealed record RecordRow(Employee Emp, CardIssue? Issue)
     {
         public string Uid => Emp.Uid;
         public string Name => Emp.Name;
@@ -1869,9 +2032,30 @@ public partial class MainWindow : Window
         public string ValidUntil => Issue?.ValidUntil.ToString("dd/MM/yyyy") ?? "-";
         public string IssuedOn => Issue?.IssuedAt.LocalDateTime.ToString("dd/MM/yyyy") ?? "-";
         public string LastIssued => Issue?.IssuedAt.LocalDateTime.ToString("dd/MM/yyyy HH:mm") ?? "-";
+        /// <summary>Sort key for the sortable "Issued on" column.</summary>
+        public DateTime IssuedDate => Issue?.IssuedAt.LocalDateTime ?? DateTime.MinValue;
+        /// <summary>Current search term — drives match highlighting (§4.3).</summary>
+        public string? SearchTerm { get; init; }
+        public string Initials => string.Concat(
+            Emp.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+               .Take(2).Select(w => char.ToUpperInvariant(w[0])));
+
+        // ---- validity pill (D15) ----
+        /// <summary>"Active" / "Expires soon" / "Expired" / "None" — filter key.</summary>
         public string ValidityKind { get; init; } = "None";
-        public string BadgeText => ValidityKind == "None" ? "-" : ValidityKind;
-        public SolidColorBrush BadgeBrush { get; init; } = new(Color.FromRgb(0x9C, 0xA3, 0xAF));
+        /// <summary>Pill label: "Expires in N days" for the amber state (D15).</summary>
+        public string PillText => ValidityKind switch
+        {
+            "Expires soon" => $"Expires in {ExpiresInDays} day{(ExpiresInDays == 1 ? "" : "s")}",
+            "None" => "-",
+            _ => ValidityKind
+        };
+        public int ExpiresInDays => Issue == null ? 0
+            : Math.Max(1, Issue.ValidUntil.DayNumber - Validity.TodayInDhaka().DayNumber);
+        /// <summary>Template trigger key — same values as ValidityKind.</summary>
+        public string PillKind => ValidityKind;
+        /// <summary>Fallback glyph for the pill icon (triggers override per kind).</summary>
+        public string PillGlyph => "";
     }
 
     /// <summary>Active / Expires soon (≤30 days) / Expired / None.</summary>
@@ -1882,14 +2066,6 @@ public partial class MainWindow : Window
         if (validUntil <= today.AddDays(30)) return "Expires soon";
         return "Active";
     }
-
-    private static SolidColorBrush BadgeBrushFor(string kind) => kind switch
-    {
-        "Active" => new(Color.FromRgb(0x16, 0xA3, 0x4A)),
-        "Expires soon" => new(Color.FromRgb(0xB4, 0x53, 0x09)),
-        "Expired" => new(Color.FromRgb(0xDC, 0x26, 0x26)),
-        _ => new(Color.FromRgb(0x9C, 0xA3, 0xAF))
-    };
 
     private long _undoEmployeeId;
     private readonly DispatcherTimer _undoTimer = new() { Interval = TimeSpan.FromSeconds(10) };
@@ -1920,10 +2096,76 @@ public partial class MainWindow : Window
         if (_selectedEmployee != null) Reissue_Click(this, e);
     }
 
+    // Issued-date "Custom…" range (parity §4.2).
+    private DateOnly? _issuedFrom, _issuedTo;
+    private int _issuedFilterPrevIndex;
+
     private void RecordFilter_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (_svc == null) return;   // combo init fires before the ctor finishes
+        if (ReferenceEquals(sender, CmbIssuedFilter) &&
+            CmbIssuedFilter.SelectedItem is ComboBoxItem ci &&
+            ci.Content?.ToString() == "Custom…")
+        {
+            var prev = _issuedFilterPrevIndex;
+            var range = PickIssuedRange(_issuedFrom, _issuedTo);
+            if (range == null)
+            {
+                // cancelled — revert to the previous choice
+                CmbIssuedFilter.SelectedIndex = prev;
+                return;   // reverting fires this handler again with a real option
+            }
+            (_issuedFrom, _issuedTo) = range.Value;
+        }
+        else if (ReferenceEquals(sender, CmbIssuedFilter))
+        {
+            _issuedFilterPrevIndex = CmbIssuedFilter.SelectedIndex;
+            if (CmbIssuedFilter.SelectedItem is ComboBoxItem ci2 &&
+                ci2.Content?.ToString() != "Custom…")
+            {
+                _issuedFrom = _issuedTo = null;
+            }
+        }
         ApplyRecordFilters();
+    }
+
+    /// <summary>Small from/to date dialog for the Issued date "Custom…" filter.
+    /// Returns null when cancelled.</summary>
+    private (DateOnly From, DateOnly To)? PickIssuedRange(DateOnly? from, DateOnly? to)
+    {
+        var dlg = new IDForge.Dialogs.AppDialog
+        {
+            Owner = this, Title = "Issued date", Heading = "Custom issued date range",
+            Width = 380
+        };
+        dlg.SetBodyText("Show records issued between these dates (leave empty for no limit).", wrap: true);
+        var dpFrom = new DatePicker
+        {
+            SelectedDate = (from ?? Validity.TodayInDhaka().AddMonths(-3)).ToDateTime(TimeOnly.MinValue),
+            Width = 160
+        };
+        var dpTo = new DatePicker
+        {
+            SelectedDate = (to ?? Validity.TodayInDhaka()).ToDateTime(TimeOnly.MinValue),
+            Width = 160
+        };
+        var form = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        form.Children.Add(new TextBlock { Text = "From" });
+        form.Children.Add(dpFrom);
+        form.Children.Add(new TextBlock { Text = "To", Margin = new Thickness(0, 8, 0, 0) });
+        form.Children.Add(dpTo);
+        dlg.SetBody(form);
+        (DateOnly, DateOnly)? result = null;
+        var ok = dlg.AddButton("Apply", isDefault: true);
+        dlg.AddButton(Messages.CancelLabel, isCancel: true);
+        ok.Click += (_, _) =>
+        {
+            result = (dpFrom.SelectedDate is DateTime f ? DateOnly.FromDateTime(f) : DateOnly.MinValue,
+                      dpTo.SelectedDate is DateTime t ? DateOnly.FromDateTime(t) : DateOnly.MaxValue);
+            dlg.CloseWith(true);
+        };
+        dlg.ShowDialog();
+        return result;
     }
 
     private void ApplyRecordFilters()
@@ -1935,51 +2177,100 @@ public partial class MainWindow : Window
         var issued = CmbIssuedFilter.SelectedItem as ComboBoxItem;
         var contractF = contract?.Content?.ToString() ?? "Any contract";
         var validityF = validity?.Content?.ToString() ?? "Any validity";
-        var issuedF = issued?.Content?.ToString() ?? "Any time";
+        var issuedF = issued?.Content?.ToString() ?? "Any date";
+        var customIssued = issuedF == "Custom…";
         var today = Validity.TodayInDhaka();
         var rows = new List<RecordRow>();
+        var issuedCount = 0;
         foreach (var emp in _svc.Store.AllEmployees())
         {
+            var issue = _svc.Store.LatestIssue(emp.Id);
+            if (issue != null) issuedCount++;
             if (term.Length > 0 &&
                 emp.Uid.IndexOf(term, StringComparison.OrdinalIgnoreCase) < 0 &&
                 emp.Name.IndexOf(term, StringComparison.OrdinalIgnoreCase) < 0)
                 continue;
             if (contractF is "Permanent" or "Contractual" && emp.ContractType != contractF)
                 continue;
-            var issue = _svc.Store.LatestIssue(emp.Id);
             var kind = ValidityKindFor(issue?.ValidUntil, today);
             if (validityF is "Active" or "Expires soon" or "Expired" && kind != validityF)
                 continue;
-            if (issuedF is "Today" or "Last 7 days" or "Last 30 days")
+            if (!customIssued && issuedF is "Last 30 days" or "Last 12 months")
             {
                 if (issue == null) continue;
-                var days = issuedF == "Today" ? 0 : issuedF == "Last 7 days" ? 7 : 30;
+                var days = issuedF == "Last 30 days" ? 30 : 365;
                 if (issue.IssuedAt.LocalDateTime.Date < today.ToDateTime(TimeOnly.MinValue).Date.AddDays(-days))
+                    continue;
+            }
+            else if (customIssued)
+            {
+                if (issue == null) continue;
+                var d = DateOnly.FromDateTime(issue.IssuedAt.LocalDateTime.Date);
+                if ((_issuedFrom != null && d < _issuedFrom) ||
+                    (_issuedTo != null && d > _issuedTo))
                     continue;
             }
             rows.Add(new RecordRow(emp, issue)
             {
                 ValidityKind = kind,
-                BadgeBrush = BadgeBrushFor(kind)
+                SearchTerm = term.Length > 0 ? term : null
             });
         }
+        // Default order: most recently issued first; the "Issued on" header
+        // re-sorts through the DataGrid's own sort descriptions.
+        rows.Sort((a, b) => b.IssuedDate.CompareTo(a.IssuedDate));
         LstRecords.ItemsSource = rows;
-        TxtRecordCount.Text = $"{rows.Count} record{(rows.Count == 1 ? "" : "s")}";
+        TxtRecordCount.Text = $"{rows.Count} match{(rows.Count == 1 ? "" : "es")}";
+        TxtRecordsSubtitle.Text =
+            $"{issuedCount} issued card{(issuedCount == 1 ? "" : "s")}. " +
+            "Find a card to reprint, re-issue, correct or remove it.";
+        UpdateStatusBar();   // D4: "N cards on record · N expire this month"
+        // Keep the detail pane populated: auto-select the first match when
+        // nothing is selected (e.g. on first load or after a filter change
+        // dropped the previous selection).
+        if (LstRecords.SelectedItem == null && rows.Count > 0)
+            LstRecords.SelectedItem = rows[0];
         if (LstRecords.SelectedItem == null) UpdateRecordButtons(null);
     }
 
     private void RefreshRecords() => ApplyRecordFilters();
 
-    private void Search_Click(object sender, RoutedEventArgs e) => ApplyRecordFilters();
     private void Search_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == System.Windows.Input.Key.Enter) ApplyRecordFilters();
     }
 
-    private void RefreshRecords_Click(object sender, RoutedEventArgs e)
+    private void Search_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        BtnClearSearch.Visibility = string.IsNullOrEmpty(TxtSearch.Text)
+            ? Visibility.Collapsed : Visibility.Visible;
+        ApplyRecordFilters();
+    }
+
+    private void ClearSearch_Click(object sender, RoutedEventArgs e)
     {
         TxtSearch.Clear();
         ApplyRecordFilters();
+    }
+
+    private void PageRecords_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // The detail pane's action row is pinned to the bottom of the visible
+        // page: give the body at least the ScrollViewer's viewport height so
+        // the * row absorbs the slack instead of the pane collapsing, and cap
+        // the grid+pane row at the remaining viewport height so a large record
+        // set scrolls inside the DataGrid instead of stretching the page.
+        if (PnlRecordsBody != null)
+        {
+            var vh = PageRecords.ViewportHeight;
+            PnlRecordsBody.MinHeight = vh;
+            var headers = PnlRecordsBody.RowDefinitions.Count > 1
+                ? PnlRecordsBody.RowDefinitions[0].ActualHeight
+                + PnlRecordsBody.RowDefinitions[1].ActualHeight
+                : 0;
+            if (GridRecordsBody != null)
+                GridRecordsBody.MaxHeight = Math.Max(200, vh - headers - 8);
+        }
     }
 
     private void Record_Selected(object sender, SelectionChangedEventArgs e)
@@ -1998,16 +2289,22 @@ public partial class MainWindow : Window
         BtnReissue.IsEnabled = row != null;
         BtnExportRec.IsEnabled = row?.Issue != null;
         BtnEditRec.IsEnabled = row != null;
+        BtnEditPhotoCard.IsEnabled = row != null;
         BtnDeleteRec.IsEnabled = row != null;
-        BtnShowFile.IsEnabled = row?.Issue?.OutputPngPath != null && File.Exists(row.Issue.OutputPngPath);
+        var hasFile = row?.Issue?.OutputPngPath != null && File.Exists(row.Issue.OutputPngPath);
+        BtnShowFile.IsEnabled = hasFile;
+        BtnOpenPreview.IsEnabled = hasFile;
         if (row == null)
         {
             ImgRecPreview.Source = null;
             TxtRecPreviewEmpty.Visibility = Visibility.Visible;
+            TxtRecordInfo.Text = "";
+            TxtRecPosition.Text = "";
+            PnlRecPill.Visibility = Visibility.Collapsed;
             DtlDetails.Children.Clear();
-            DtlFiles.Children.Clear();
-            PnlEditBanner.Visibility = Visibility.Collapsed;
             LstHistory.ItemsSource = null;
+            TxtHistoryEmpty.Visibility = Visibility.Visible;
+            PnlEditBanner.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -2017,7 +2314,11 @@ public partial class MainWindow : Window
         var issue = row.Issue;
         PnlEditBanner.Visibility = _editBannerEmployeeId == emp.Id
             ? Visibility.Visible : Visibility.Collapsed;
-        // Card preview: the saved PNG when it exists.
+        // Header: name, position · contract, validity pill (D15).
+        TxtRecordInfo.Text = emp.Name;
+        TxtRecPosition.Text = $"{emp.Position} · {emp.ContractType}";
+        UpdateRecPill(row.ValidityKind, row.PillText);
+        // Card thumbnail: the saved PNG — our own card render (D20).
         if (issue?.OutputPngPath != null && File.Exists(issue.OutputPngPath))
         {
             try
@@ -2036,69 +2337,86 @@ public partial class MainWindow : Window
         void AddPair(string label, string value)
         {
             var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 1) };
-            sp.Children.Add(new TextBlock { Text = label + ":", Width = 90,
+            sp.Children.Add(new TextBlock { Text = label, Width = 110,
                 Foreground = (Brush)FindResource("MutedBrush"), FontSize = 12 });
             sp.Children.Add(new TextBlock { Text = string.IsNullOrEmpty(value) ? "-" : value,
                 FontSize = 12, TextWrapping = TextWrapping.Wrap });
             DtlDetails.Children.Add(sp);
         }
         DtlDetails.Children.Clear();
-        AddPair("Name", emp.Name);
         AddPair("Employee ID", emp.Uid);
-        AddPair("Position", emp.Position);
         AddPair("Blood group", emp.BloodGroup);
         AddPair("Contract", emp.ContractType);
-        AddPair("Last issued", row.LastIssued);
+        AddPair("Issued on", row.IssuedOn);
         AddPair("Valid until", row.ValidUntil);
-        AddPair("Card version", issue != null ? $"v{issue.Version}" : "-");
-        AddPair("Added", emp.CreatedAt.LocalDateTime.ToString("dd/MM/yyyy"));
+        AddPair("Files", issue?.OutputPdfPath != null ? "Image + PDF" : "Image");
 
-        DtlFiles.Children.Clear();
-        void AddFile(string label, string? path)
-        {
-            var sp = new StackPanel { Margin = new Thickness(0, 2, 0, 2) };
-            sp.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold, FontSize = 12 });
-            sp.Children.Add(new TextBlock { Text = path ?? "-", FontSize = 11,
-                Foreground = (Brush)FindResource("MutedBrush"), TextWrapping = TextWrapping.Wrap });
-            DtlFiles.Children.Add(sp);
-        }
-        AddFile("Card PNG", issue?.OutputPngPath);
-        AddFile("Card PDF", issue?.OutputPdfPath);
-        // J-D: the Files tab shows the stored per-issue copies, not the
-        // original photo path — records survive the source file moving.
-        if (issue?.PhotoCutoutPath != null)
-        {
-            string SizeOf(string rel)
-            {
-                var p = IDForge.Core.Issuing.StoredPhotos.Resolve(_svc.PhotoCacheDir, rel);
-                return File.Exists(p) ? $"  ({new FileInfo(p).Length / 1024.0:0.#} KB)" : "  (missing)";
-            }
-            AddFile("Stored cutout", IDForge.Core.Issuing.StoredPhotos.Resolve(_svc.PhotoCacheDir, issue.PhotoCutoutPath) + SizeOf(issue.PhotoCutoutPath));
-            if (issue.PhotoOriginalPath != null)
-                AddFile("Stored original", IDForge.Core.Issuing.StoredPhotos.Resolve(_svc.PhotoCacheDir, issue.PhotoOriginalPath) + SizeOf(issue.PhotoOriginalPath));
-            var ps = IDForge.Core.Issuing.StoredPhotos.ReadSettings(issue.PhotoSettingsJson);
-            if (ps != null)
-                AddFile("Photo settings", $"{ps.BgMode}, zoom {ps.Zoom:0.##}, model {ps.ModelVersion}");
-        }
-        else
-        {
-            DtlFiles.Children.Add(new TextBlock
-            {
-                Text = "No stored photo. Re-issue to create one.",
-                FontStyle = FontStyles.Italic, FontSize = 12,
-                Foreground = (Brush)FindResource("MutedBrush"),
-                Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap
-            });
-        }
-
+        // History timeline (D18): every audit event, newest first, dot colour
+        // by event kind — issue/re-issue primary, reprint success, edit warning,
+        // delete/restore/purge muted.
         try
         {
-            LstHistory.ItemsSource = _svc.Store.AuditForEmployee(emp.Id)
-                .Select(a => $"{a.At.LocalDateTime:dd/MM/yyyy HH:mm}  {a.Action}  {a.Detail}")
-                .ToList();
+            var items = _svc.Store.AuditForEmployee(emp.Id).Select(ToHistoryItem).ToList();
+            LstHistory.ItemsSource = items;
+            TxtHistoryEmpty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
-        catch { LstHistory.ItemsSource = null; }
+        catch { LstHistory.ItemsSource = null; TxtHistoryEmpty.Visibility = Visibility.Visible; }
     }
+
+    internal sealed record HistoryItem(Brush Dot, string Action, string When, string Detail)
+    {
+        /// <summary>Muted second line: "dd/MM/yyyy HH:mm · detail".</summary>
+        public string SubLine => string.IsNullOrEmpty(Detail) ? When : $"{When} · {Detail}";
+    }
+
+    private HistoryItem ToHistoryItem(AuditEntry a)
+    {
+        var (label, dot) = a.Action.ToLowerInvariant() switch
+        {
+            "issue" => ("First issued", "PrimaryBrush"),
+            "reissue" => ("Re-issued", "PrimaryBrush"),
+            "reprint" => ("Reprinted", "SuccessBrush"),
+            "edit" => ("Edited", "WarningBrush"),
+            "replace" => ("Details replaced", "WarningBrush"),
+            "delete" => ("Deleted", "MutedBrush"),
+            "restore" => ("Restored", "MutedBrush"),
+            "purge" => ("Removed for good", "MutedBrush"),
+            "save-as" => ("Saved card as", "MutedBrush"),
+            _ => (a.Action, "MutedBrush")
+        };
+        return new HistoryItem(
+            (Brush)FindResource(dot),
+            label,
+            a.At.LocalDateTime.ToString("dd/MM/yyyy HH:mm"),
+            a.Detail ?? "");
+    }
+
+    /// <summary>Validity pill in the detail-pane header — same colours as the
+    /// grid pill (RecPillTemplate triggers).</summary>
+    private void UpdateRecPill(string kind, string text)
+    {
+        PnlRecPill.Visibility = Visibility.Visible;
+        TxtRecPillText.Text = text;
+        var (bg, border, fg, glyph) = kind switch
+        {
+            "Active" => ("#1A16A34A", "#3316A34A", "#16A34A", "\uF111"),
+            "Expires soon" => ("#1AD97706", "#33D97706", "#B45309", "\uF254"),
+            "Expired" => ("#FFFFFF", "#E5E7EB", "#6B7280", "\uF273"),
+            _ => ("Transparent", "Transparent", "#9CA3AF", "")
+        };
+        PnlRecPill.Background = BrushOf(bg);
+        PnlRecPill.BorderBrush = BrushOf(border);
+        TxtRecPillText.Foreground = BrushOf(fg);
+        TxtRecPillIcon.Text = glyph;
+        TxtRecPillIcon.Foreground = BrushOf(fg);
+        TxtRecPillIcon.Visibility = glyph.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private static Brush BrushOf(string hex) => hex switch
+    {
+        "Transparent" => Brushes.Transparent,
+        _ => new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)!)
+    };
 
     private void ShowCardFile_Click(object sender, RoutedEventArgs e)
     {
@@ -2110,7 +2428,72 @@ public partial class MainWindow : Window
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
                 "explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
         }
-        catch (Exception ex) { IDForge.Dialogs.AppDialog.Error(this, "Show file", "Can't open file", ex.Message); }
+        catch (Exception ex) { IDForge.Dialogs.AppDialog.Error(DialogOwner, "Show file", "Can't open file", ex.Message); }
+    }
+
+    /// <summary>"Open full preview" — our own card render at full size (D20).</summary>
+    private void OpenPreview_Click(object sender, RoutedEventArgs e)
+    {
+        var path = _selectedIssue?.OutputPngPath;
+        if (path == null || !File.Exists(path))
+        { SetStatus("No card image for this record."); return; }
+        try
+        {
+            new IDForge.Dialogs.CardPreviewWindow(path, _selectedEmployee?.Name ?? "Card")
+            { Owner = DialogOwner }.ShowDialog();
+        }
+        catch (Exception ex) { IDForge.Dialogs.AppDialog.Error(DialogOwner, "Preview", "Can't open preview", ex.Message); }
+    }
+
+    // ---------------- records grid row thumbnails (§4.3, 28×32) ----------------
+
+    // ConcurrentDictionary: RecThumb_Loaded reads on the UI thread while the
+    // Task.Run continuation writes on a thread-pool thread — a plain
+    // Dictionary corrupts under concurrent read+write (InvalidOperationException).
+    private readonly ConcurrentDictionary<long, System.Windows.Media.ImageSource?> _recThumbs = new();
+
+    /// <summary>Loads the stored per-issue photo into the row thumbnail,
+    /// composed exactly like the card's photo window. Cached per employee;
+    /// the bitmap work runs off the UI thread.</summary>
+    private void RecThumb_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Image img || img.DataContext is not RecordRow row) return;
+        var empId = row.Emp.Id;
+        if (_recThumbs.TryGetValue(empId, out var cached)) { img.Source = cached; return; }
+        img.Source = null;
+        var cutoutRel = row.Issue?.PhotoCutoutPath;
+        var settingsJson = row.Issue?.PhotoSettingsJson;
+        if (cutoutRel == null) { _recThumbs[empId] = null; return; }
+        var cacheDir = _svc.PhotoCacheDir;
+        _ = Task.Run(() =>
+            {
+                try
+                {
+                    var cut = IDForge.Core.Issuing.StoredPhotos.LoadCutout(cacheDir, cutoutRel);
+                    if (cut == null) return (System.Windows.Media.ImageSource?)null;
+                    using (cut)
+                    {
+                        var t = IDForge.Core.Issuing.StoredPhotos.ReadSettings(settingsJson)?.Transform
+                            ?? WindowComposer.CenterCover(cut);
+                        using var win = PhotoPipeline.ComposeWindow(cut, t);
+                        return SKBitmapToThumb(win, 64);
+                    }
+                }
+                catch { return (System.Windows.Media.ImageSource?)null; }
+            })
+            .ContinueWith(t =>
+            {
+                if (t.IsFaulted) return;
+                var src = t.Result;
+                _recThumbs[empId] = src;
+                if (Dispatcher.HasShutdownStarted) return;
+                Dispatcher.BeginInvoke(() =>
+                {
+                    // The cell may have been recycled onto another row.
+                    if (img.DataContext is RecordRow r2 && r2.Emp.Id == empId)
+                        img.Source = src;
+                });
+            }, TaskScheduler.Default);
     }
 
     private void UndoDelete_Click(object sender, RoutedEventArgs e)
@@ -2132,6 +2515,9 @@ public partial class MainWindow : Window
         RefreshDataDependentUi();
     }
 
+    /// <summary>D10: rebuilds the stored card exactly — same print date,
+    /// validity and stored photo — and writes it to the chosen PNG path.
+    /// No new issue version, no validity change; logged for the timeline.</summary>
     private void Reprint_Click(object sender, RoutedEventArgs e)
     {
         if (_selectedEmployee == null || _selectedIssue == null) return;
@@ -2141,10 +2527,28 @@ public partial class MainWindow : Window
         try
         {
             var (pdf, png) = _svc.ExportCard(_selectedEmployee, _selectedIssue, pngPath: path);
-            IDForge.Dialogs.AppDialog.Info(this, "Reprint", "Card reprinted",
+            _svc.Store.LogAudit(_selectedEmployee.Id, "reprint",
+                $"Reprinted v{_selectedIssue.Version} to {Path.GetFileName(png)}");
+            RefreshRecordHistoryOnly();
+            IDForge.Dialogs.AppDialog.Info(DialogOwner, "Reprint", "Card reprinted",
                 $"v{_selectedIssue.Version}:\n{pdf}\n{png}");
         }
-        catch (Exception ex) { IDForge.Dialogs.AppDialog.Error(this, "Reprint", "Reprint failed", ex.Message); }
+        catch (Exception ex) { IDForge.Dialogs.AppDialog.Error(DialogOwner, "Reprint", "Reprint failed", ex.Message); }
+    }
+
+    /// <summary>Re-renders just the history list after an audit write that
+    /// doesn't change the record rows themselves.</summary>
+    private void RefreshRecordHistoryOnly()
+    {
+        if (_selectedEmployee == null) return;
+        try
+        {
+            var items = _svc.Store.AuditForEmployee(_selectedEmployee.Id)
+                .Select(ToHistoryItem).ToList();
+            LstHistory.ItemsSource = items;
+            TxtHistoryEmpty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        catch { }
     }
 
     internal Window BuildAboutDialog()
@@ -2196,142 +2600,58 @@ public partial class MainWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
     }
 
-    private async void Reissue_Click(object sender, RoutedEventArgs e)
+    /// <summary>D9: Re-issue opens the New card popup prefilled with this
+    /// card's details and stored photo, print date = today.</summary>
+    private void Reissue_Click(object sender, RoutedEventArgs e)
     {
-        var emp = _selectedEmployee;
-        if (emp == null) return;
-        var today = Validity.TodayInDhaka();
-        var lastIssue = _svc.Store.LatestIssue(emp.Id);
-
-        // Phase 7: re-issue is a XAML dialog on the shared template.
-        var issuedOn = lastIssue?.IssuedAt.LocalDateTime ?? today.ToDateTime(TimeOnly.MinValue);
-        var dlg = new IDForge.Dialogs.ReissueDialog(
-            Messages.ReissueHeading(emp.Name), Messages.ReissueBody(issuedOn), today,
-            d => Core.DateInput.ValidateReissue(d, lastIssue?.PrintDate))
-        { Owner = this };
-        if (dlg.ShowDialog() != true)
-        {
-            if (dlg.AdjustRequested) LoadEmployeeIntoNewCard(emp);
-            return;
-        }
-        var printDate = dlg.PrintDate!.Value;
-        var validUntil = Validity.CalculateValidUntil(printDate, emp.ContractType);
-
-        if (!EnsureIssueOutputFolder(this)) return;
-
-        // Re-issue always confirms — destructive: Enter cancels.
-        var ok = IDForge.Dialogs.AppDialog.Confirm(this, "Re-issue card",
-            Messages.ReissueHeading(emp.Name),
-            $"UID {emp.Uid}\nNew print date: {printDate:dd/MM/yyyy}\nValid until: {validUntil:MMMM yyyy}\n\n" +
-            Messages.ReissueBody(issuedOn),
-            "Re-issue", destructive: true);
-        if (!ok) return;
-
-        // J-D: re-issue reuses the stored cutout and its settings so the photo
-        // matches the original issue. Records without a stored photo must
-        // supply one — "No stored photo. Re-issue to create one."
-        var storedSettings = IDForge.Core.Issuing.StoredPhotos.ReadSettings(lastIssue?.PhotoSettingsJson);
-        SKBitmap? cutout = null;
-        WindowTransform? transform = null;
-        IDForge.Core.Issuing.IssuePhotoInfo? photoInfo = null;
-        if (lastIssue?.PhotoCutoutPath != null)
-        {
-            var bmp = IDForge.Core.Issuing.StoredPhotos.LoadCutout(_svc.PhotoCacheDir, lastIssue.PhotoCutoutPath);
-            if (bmp != null && storedSettings != null)
-            {
-                cutout = bmp;
-                transform = storedSettings.Transform;
-                photoInfo = new IDForge.Core.Issuing.IssuePhotoInfo(
-                    lastIssue.PhotoOriginalPath != null
-                        ? IDForge.Core.Issuing.StoredPhotos.Resolve(_svc.PhotoCacheDir, lastIssue.PhotoOriginalPath)
-                        : null,
-                    storedSettings.BgMode, storedSettings.Zoom,
-                    storedSettings.OffsetX, storedSettings.OffsetY,
-                    storedSettings.AutoScale, storedSettings.AutoOffsetX, storedSettings.AutoOffsetY);
-            }
-            else bmp?.Dispose();
-        }
-        if (cutout == null)
-        {
-            var ofd = new OpenFileDialog
-            {
-                Title = "No stored photo — choose a photo for this re-issue",
-                Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.webp"
-            };
-            if (ofd.ShowDialog(this) != true) return;
-            var bgMode = AppSettings.DefaultBgMode switch
-            {
-                "Model" => BgMode.Model, "Keep" => BgMode.Keep, _ => BgMode.PlainWhite
-            };
-            var bgTag = AppSettings.DefaultBgMode;
-            SetStatus("Processing photo...");
-            var job = await Task.Run(() => _svc.ProcessPhoto(ofd.FileName, bgMode));
-            if (job.Cutout == null)
-            {
-                IDForge.Dialogs.AppDialog.Error(this, "Re-issue", "Photo problem",
-                    $"Could not process the photo: {job.Warning ?? "unknown error"}");
-                job.WindowImage?.Dispose();
-                return;
-            }
-            cutout = job.Cutout;
-            job.WindowImage?.Dispose();
-            transform = job.AutoTransform;
-            var auto = job.AutoTransform ?? WindowTransform.Identity;
-            photoInfo = new IDForge.Core.Issuing.IssuePhotoInfo(
-                ofd.FileName, bgTag, 1.0, 0.0, 0.0,
-                auto.Scale, auto.OffsetX, auto.OffsetY);
-        }
-        var req = new IDForge.Core.Issuing.IssueRequest(
-            emp.Uid, emp.Name, emp.BloodGroup, emp.Position, emp.ContractType,
-            printDate, cutout, transform,
-            IssueKey: $"reissue:{emp.Id}:{DateTime.UtcNow.Ticks}",
-            Detail: $"Re-issue of employee {emp.Id}",
-            RequireNewUid: false,
-            IncludePdf: AppSettings.IncludePdf, PhotoInfo: photoInfo);
-        try
-        {
-            var outcome = await Task.Run(() =>
-            {
-                using var store = new CardStore(_svc.DbPath);
-                return new IDForge.Core.Issuing.CardIssuer(store, AppSettings.SaveFolder).Issue(req);
-            });
-            if (_closed) return;
-            if (!outcome.Success)
-            {
-                App.LogCrash(new InvalidOperationException($"Re-issue failed ({outcome.Step}): {outcome.Error}"), notify: false);
-                IDForge.Dialogs.AppDialog.Error(this, "Re-issue", "Card not issued",
-                    $"Issue failed at step '{outcome.Step}':\n{outcome.Error}\n\nNothing was saved to Records.");
-                return;
-            }
-            var issue = outcome.Issue!;
-            var files = outcome.PdfPath != null
-                ? $"{outcome.PngPath}\n{outcome.PdfPath}" : outcome.PngPath;
-            _editBannerEmployeeId = 0;   // J-E: re-issue replaced the stale image
-            ShowSuccessBanner(Messages.IssuedBanner(emp.Name));
-            SetStatus($"Re-issued v{issue.Version}, valid until {issue.ValidUntil:MMMM yyyy}.\n{files}");
-            RefreshRecords();
-        }
-        catch (Exception ex)
-        {
-            App.LogCrash(ex, notify: false);
-            IDForge.Dialogs.AppDialog.Error(this, "Re-issue", "Card not issued",
-                $"Re-issue failed: {ex.Message}");
-        }
-        finally { cutout.Dispose(); }
+        if (_selectedEmployee == null) return;
+        OpenNewCardPopup(_selectedEmployee, reissue: true);
     }
 
+    /// <summary>D13: Edit photo and card… opens the same popup so the photo
+    /// and its position can be changed; print date stays at the last issue's.</summary>
+    private void EditPhotoCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedEmployee == null) return;
+        OpenNewCardPopup(_selectedEmployee, reissue: false);
+    }
+
+    /// <summary>D11: Save card as… — PNG or PDF chosen each time, PNG default.</summary>
     private void ExportRecord_Click(object sender, RoutedEventArgs e)
     {
         if (_selectedEmployee == null || _selectedIssue == null) return;
+        var emp = _selectedEmployee;
+        var issue = _selectedIssue;
+        var wantPdf = false;
+        var dlg = new IDForge.Dialogs.AppDialog
+        {
+            Owner = DialogOwner, Title = "Save card as", Heading = $"Save {emp.Name}'s card"
+        };
+        dlg.SetBodyText("Choose the file format.", wrap: true);
+        var form = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        var rbPng = new RadioButton { Content = "PNG image (.png)", IsChecked = true, Margin = new Thickness(0, 0, 0, 6) };
+        var rbPdf = new RadioButton { Content = "PDF document (.pdf)" };
+        form.Children.Add(rbPng);
+        form.Children.Add(rbPdf);
+        dlg.SetBody(form);
+        var ok = dlg.AddButton("Save as…", isDefault: true);
+        dlg.AddButton(Messages.CancelLabel, isCancel: true);
+        ok.Click += (_, _) => { wantPdf = rbPdf.IsChecked == true; dlg.CloseWith(true); };
+        if (dlg.ShowDialog() != true) return;
+
         var path = PickCardImagePath(
-            $"{Core.Uid.FileToken(_selectedEmployee.Uid)}_v{_selectedIssue.Version}.png");
+            $"{Core.Uid.FileToken(emp.Uid)}_v{issue.Version}.{(wantPdf ? "pdf" : "png")}",
+            wantPdf);
         if (path == null) return;
         try
         {
-            var (pdf, png) = _svc.ExportCard(_selectedEmployee, _selectedIssue, pngPath: path);
-            IDForge.Dialogs.AppDialog.Info(this, "Export", "Card exported", $"{pdf}\n{png}");
+            var written = _svc.ExportCardAs(emp, issue, path, wantPdf);
+            _svc.Store.LogAudit(emp.Id, "save-as",
+                $"Saved v{issue.Version} as {Path.GetFileName(written)}");
+            RefreshRecordHistoryOnly();
+            IDForge.Dialogs.AppDialog.Info(DialogOwner, "Save card as", "Card saved", written);
         }
-        catch (Exception ex) { IDForge.Dialogs.AppDialog.Error(this, "Export", "Export failed", ex.Message); }
+        catch (Exception ex) { IDForge.Dialogs.AppDialog.Error(DialogOwner, "Save card as", "Save failed", ex.Message); }
     }
 
     // ---------------- records management ----------------
@@ -2348,8 +2668,8 @@ public partial class MainWindow : Window
         var newUid = Core.Uid.Normalize(p.Uid) ?? p.Uid.Trim();
         if (!Core.Uid.IsValid(newUid))
         { IDForge.Dialogs.AppDialog.Error(this, "Edit record", "Invalid Employee ID",
-            $"UID must be digits only ({Core.Uid.MinLength}-{Core.Uid.MaxLength} characters)."); return; }
-        bool uidChanged = !string.Equals(newUid, emp.Uid, StringComparison.Ordinal);
+            $"UID must be {Core.Uid.MinLength}-{Core.Uid.MaxLength} letters or digits."); return; }
+        bool uidChanged = !string.Equals(newUid, emp.Uid, StringComparison.OrdinalIgnoreCase);
         if (uidChanged)
         {
             if (!IDForge.Dialogs.AppDialog.Confirm(this, "Edit record",
@@ -2486,82 +2806,56 @@ public partial class MainWindow : Window
         RefreshDataDependentUi();
     }
 
+    /// <summary>D14/§5.2: Deleted records window — restore or remove for good,
+    /// 30-day retention note, automatic purge still runs at startup only.</summary>
     private void DeletedRecords_Click(object sender, RoutedEventArgs e)
     {
-        var deleted = _svc.Store.DeletedEmployees();
-        if (deleted.Count == 0)
-        { IDForge.Dialogs.AppDialog.Info(this, "Deleted records",
-            Messages.DeletedRecordsHeading, "No deleted records."); return; }
-
-        // Phase 7: list inside the shared dialog template.
-        var dlg = new IDForge.Dialogs.AppDialog
+        if (_svc.Store.DeletedEmployees().Count == 0)
         {
-            Owner = this, Title = "Deleted records",
-            Heading = Messages.DeletedRecordsHeading,
-            Width = 560
-        };
-        var panel = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
-        panel.Children.Add(new TextBlock
-        {
-            Text = Messages.DeletedRecordsIntro, FontSize = 11,
-            Foreground = new SolidColorBrush(Color.FromRgb(0x6B, 0x72, 0x80)),
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8)
-        });
-        var list = new StackPanel();
-        foreach (var emp in deleted)
-        {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 3) };
-            var deletedOn = emp.DeletedAt?.LocalDateTime;
-            var purgeOn = deletedOn?.AddDays(30);
-            row.Children.Add(new TextBlock
-            {
-                Text = $"{emp.Name} ({emp.Uid})" +
-                    (deletedOn != null && purgeOn != null
-                        ? $"  —  deleted {deletedOn:dd/MM/yyyy}, removed for good {purgeOn:dd/MM/yyyy}"
-                        : ""),
-                Width = 400, VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis
-            });
-            var btn = new Button { Content = "Restore", Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 0) };
-            var btnPurge = new Button { Content = "Remove for good…", Padding = new Thickness(10, 3, 10, 3) };
-            var id = emp.Id;
-            btn.Click += (_, _) =>
-            {
-                _svc.Store.RestoreEmployee(id);
-                _svc.Store.LogAudit(id, "restore", $"Restored {emp.Name} ({emp.Uid})");
-                IDForge.Dialogs.AppDialog.Info(dlg, "Deleted records", "Record restored",
-                    $"{emp.Name} is back in Records.");
-                dlg.Close();
-                ApplyRecordFilters();
-                RefreshDataDependentUi();
-            };
-            btnPurge.Click += (_, _) =>
-            {
-                if (!IDForge.Dialogs.AppDialog.Confirm(dlg, "Remove for good",
-                        Messages.PurgeRecordHeading(emp.Name),
-                        Messages.PurgeRecordBody(emp.Uid), "Remove for good",
-                        destructive: true)) return;
-                _svc.Store.PurgeEmployee(id);
-                _svc.Store.LogAudit(id, "purge", $"Permanently removed {emp.Name} ({emp.Uid})");
-                IDForge.Dialogs.AppDialog.Info(dlg, "Deleted records", "Record removed",
-                    $"{emp.Name} permanently removed.");
-                dlg.Close();
-                ApplyRecordFilters();
-                RefreshDataDependentUi();
-            };
-            row.Children.Add(btn);
-            row.Children.Add(btnPurge);
-            list.Children.Add(row);
+            IDForge.Dialogs.AppDialog.Info(DialogOwner, "Deleted records",
+                Messages.DeletedRecordsHeading, "No deleted records.");
+            return;
         }
-        panel.Children.Add(new ScrollViewer
-        {
-            Content = list, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-        });
-        dlg.SetBody(panel);
-        dlg.AddButton("Close", isDefault: true, isCancel: true);
-        dlg.ShowDialog();
-        RefreshRecords();
+        var win = new IDForge.Dialogs.DeletedRecordsWindow(_svc) { Owner = DialogOwner };
+        win.Closed += (_, _) => { ApplyRecordFilters(); RefreshDataDependentUi(); };
+        win.ShowDialog();
     }
+
+    // ---------------- Data tools menu (§4.1/D5) ----------------
+
+    private void DataTools_Click(object sender, RoutedEventArgs e)
+    {
+        PopupDataTools.IsOpen = !PopupDataTools.IsOpen;
+        TxtDataToolsChevron.Text = PopupDataTools.IsOpen ? "\uF077" : "\uF078";  // up / down
+        UpdateDataToolsButtonState();
+    }
+
+    private void DataTools_Closed(object sender, EventArgs e)
+    {
+        TxtDataToolsChevron.Text = "\uF078";
+        UpdateDataToolsButtonState();
+    }
+
+    /// <summary>Secondary/bordered look; accent tint while its menu is open.</summary>
+    private void UpdateDataToolsButtonState()
+    {
+        var open = PopupDataTools.IsOpen;
+        BtnDataTools.Background = open
+            ? (Brush)FindResource("PrimaryTintBrush")
+            : (Brush)FindResource("WhiteBrush");
+        BtnDataTools.BorderBrush = open
+            ? (Brush)FindResource("PrimaryBrush")
+            : (Brush)FindResource("BorderBrush");
+    }
+
+    /// <summary>Menu items close the popup after acting — wired once in the ctor.</summary>
+    private void WireDataToolsPopup()
+    {
+        PopupDataTools.AddHandler(Button.ClickEvent,
+            new RoutedEventHandler((_, _) => PopupDataTools.IsOpen = false), handledEventsToo: true);
+    }
+
+    private void BackupNowMenu_Click(object sender, RoutedEventArgs e) => BackupNowSafe();
 
     private void ExportCsv_Click(object sender, RoutedEventArgs e) => ExportRecords(false);
     private void ExportJson_Click(object sender, RoutedEventArgs e) => ExportRecords(true);
@@ -2724,8 +3018,6 @@ public partial class MainWindow : Window
         ShowStatusMessage($"Deleted {n} old backup file{(n == 1 ? "" : "s")} — freed {freed / 1048576.0:F1} MB",
             folderPath: _svc.BackupDir);
     }
-
-    private void BackupDb_Click(object sender, RoutedEventArgs e) => BackupToFileCore();
 
     private void RestoreDb_Click(object sender, RoutedEventArgs e) => RestoreFromFileCore();
 
@@ -3220,7 +3512,77 @@ public partial class MainWindow : Window
         {
             var n = Core.Uid.Normalize(tb.Text);
             if (n != null && n != row.Uid) row.Uid = n;
+            RefreshBatchDerived();   // re-check UID conflicts on focus loss
         }
+    }
+
+    // ---------------- UID conflict actions ----------------
+
+    /// <summary>"Use saved": fill the row from the saved record and make it a Re-issue.</summary>
+    private void BatchUseSaved_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not BatchRow row) return;
+        var emp = row.UidConflictEmployee;
+        if (emp == null) return;
+        if (RowDiffersFromEmployee(row, emp) &&
+            !IDForge.Dialogs.AppDialog.Confirm(this, "Replace your edits?", "Replace your edits?",
+                "This row has edits that differ from the saved record.\n\nReplace your edits with the saved details?",
+                "Replace", cancelText: "Keep mine"))
+            return;
+        ApplySavedEmployeeToRow(row, emp);
+    }
+
+    /// <summary>"Keep mine": keep the typed values; the row becomes Replace on issue.</summary>
+    private void BatchKeepMine_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not BatchRow row) return;
+        row.UidConflictChoice = "mine";
+        row.UidConflictChoiceForUid = Core.Uid.Normalize(row.Uid) ?? row.Uid;
+        PersistBatchRow(row);
+        RefreshBatchDerived();
+    }
+
+    /// <summary>True when the row's editable fields differ from the saved record.</summary>
+    internal static bool RowDiffersFromEmployee(BatchRow row, IDForge.Core.Data.Employee emp)
+    {
+        static string N(string? s) => (s ?? "").Trim();
+        static string FN(string? s) => string.IsNullOrWhiteSpace(s) ? "" : Path.GetFileName(s);
+        return !string.Equals(N(row.Name), N(emp.Name), StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(N(row.Position), N(emp.Position), StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(N(row.Blood), N(emp.BloodGroup), StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(N(row.Contract), N(emp.ContractType), StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(FN(row.PhotoPath), FN(emp.PhotoPath), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Fills name/position/blood/contract/photo from the saved record and
+    /// marks the row Re-issue. Print date and re-issue reason stay with the
+    /// Re-issue step; the saved record itself is not changed here.</summary>
+    internal void ApplySavedEmployeeToRow(BatchRow row, IDForge.Core.Data.Employee emp)
+    {
+        row.Name = emp.Name ?? "";
+        row.Position = emp.Position ?? "";
+        row.Blood = string.IsNullOrWhiteSpace(emp.BloodGroup) ? row.Blood : emp.BloodGroup;
+        row.Contract = string.IsNullOrWhiteSpace(emp.ContractType) ? row.Contract : emp.ContractType;
+        var photo = EmployeePhotoFile(emp);
+        if (photo != null) { row.PhotoPath = photo; ResetPhotoProcessing(row); }
+        row.CardType = "Re-issue";
+        row.UidConflictEmployee = null;
+        row.UidConflictIssuedOn = "";
+        row.UidConflict = "";
+        row.UidConflictChoice = "saved";
+        row.UidConflictChoiceForUid = Core.Uid.Normalize(row.Uid) ?? row.Uid;
+        row.Error = "";
+        PersistBatchRow(row);
+        RefreshBatchDerived();
+    }
+
+    private static string? EmployeePhotoFile(IDForge.Core.Data.Employee emp)
+    {
+        var p = emp.PhotoPath;
+        if (string.IsNullOrWhiteSpace(p)) return null;
+        if (Path.IsPathRooted(p)) return File.Exists(p) ? p : null;
+        var full = Path.Combine(Core.AppPaths.PhotosDir, p);
+        return File.Exists(full) ? full : null;
     }
 
     // ---- review ----
@@ -3386,6 +3748,7 @@ public partial class MainWindow : Window
     {
         if (_closed) return;
         var empCache = new Dictionary<string, IDForge.Core.Data.Employee?>(StringComparer.OrdinalIgnoreCase);
+        var delCache = new Dictionary<string, IDForge.Core.Data.Employee?>(StringComparer.OrdinalIgnoreCase);
         IDForge.Core.Data.Employee? EmpFor(string uid)
         {
             var n = Core.Uid.Normalize(uid);
@@ -3394,6 +3757,19 @@ public partial class MainWindow : Window
             {
                 emp = _svc.Store.FindEmployeeByUid(n);
                 empCache[n] = emp;
+            }
+            return emp;
+        }
+        // Burned UIDs: employees that exist only as deleted records.
+        IDForge.Core.Data.Employee? DeletedFor(string uid)
+        {
+            var n = Core.Uid.Normalize(uid);
+            if (n == null) return null;
+            if (!delCache.TryGetValue(n, out var emp))
+            {
+                var any = _svc.Store.FindEmployeeByUidIncludingDeleted(n);
+                emp = any?.IsDeleted == true ? any : null;
+                delCache[n] = emp;
             }
             return emp;
         }
@@ -3414,8 +3790,37 @@ public partial class MainWindow : Window
         foreach (var r in _batchRows)
         {
             var emp = EmpFor(r.Uid);
-            r.CardType = emp != null ? "Re-issue" : "New card";
             var issue = emp != null ? _svc.Store.LatestIssue(emp.Id) : null;
+
+            // UID conflict state: duplicate in batch > existing record > burned UID.
+            string rawConflict;
+            IDForge.Core.Data.Employee? conflictEmp = null;
+            var conflictOn = "";
+            if (dupOf.ContainsKey(r)) { rawConflict = "duplicate"; }
+            else if (emp != null) { rawConflict = "existing"; conflictEmp = emp; conflictOn = issue?.IssuedAt.LocalDateTime.ToString("d MMM yyyy") ?? ""; }
+            else if (DeletedFor(r.Uid) != null) { rawConflict = "burned"; }
+            else rawConflict = "";
+            // A choice only applies to the UID it was made for — editing the ID,
+            // or the conflict disappearing entirely, resets it.
+            var uidNow = Core.Uid.Normalize(r.Uid);
+            if ((r.UidConflictChoiceForUid.Length > 0 && !string.Equals(uidNow, r.UidConflictChoiceForUid, StringComparison.OrdinalIgnoreCase))
+                || rawConflict.Length == 0)
+            { r.UidConflictChoice = ""; r.UidConflictChoiceForUid = ""; }
+            // "Use saved" resolves the conflict for this UID: it stays a Re-issue
+            // even though the record still exists.
+            var conflict = rawConflict == "existing" && r.UidConflictChoice == "saved" ? "" : rawConflict;
+            if (conflict != r.UidConflict || !ReferenceEquals(conflictEmp, r.UidConflictEmployee))
+            {
+                r.UidConflictEmployee = conflictEmp;
+                r.UidConflictIssuedOn = conflictOn;
+                r.UidConflict = conflict;
+            }
+
+            // CardType: an unresolved existing-UID conflict stays "New card" until
+            // the operator picks Use saved (Re-issue) or Keep mine (Replace on issue).
+            if (r.UidConflictChoice == "mine" && r.UidConflict.Length > 0) r.CardType = "Replace on issue";
+            else if (r.UidConflict == "existing" && r.UidConflictChoice.Length == 0) r.CardType = "New card";
+            else r.CardType = emp != null ? "Re-issue" : "New card";
             // §2.8 / decision 12: re-issue shows previous and new validity dates.
             r.ReplacesText = issue != null
                 ? $"Replaces card issued {issue.IssuedAt:dd/MM/yyyy}. " +
@@ -3424,7 +3829,7 @@ public partial class MainWindow : Window
             // Draft/NeedsPhoto rows list what is still missing instead of an error.
             // H-B: a row with no content at all shows no Message.
             var lead = r.Error;
-            if (r.UidInvalid) lead = "Employee ID can only contain numbers (4–15 digits).";
+            if (r.UidInvalid) lead = "Employee ID can only contain letters and digits (4–15).";
             if (BatchRowHasContent(r) && r.Status is "Draft" or "NeedsPhoto")
             {
                 var missing = new List<string>();
@@ -3542,6 +3947,15 @@ public partial class MainWindow : Window
         TxtBatchShowing.Text = string.Join(" · ", parts);
         TxtRemoveLabel.Text = sel > 0 ? $"Remove {sel} selected" : "Remove selected";
         BtnRemoveSelected.IsEnabled = sel > 0;
+        if (ChkBatchSelectAll != null && _batchRows.Count > 0)
+            ChkBatchSelectAll.IsChecked = sel == _batchRows.Count;
+    }
+
+    private void BatchSelectAll_Click(object sender, RoutedEventArgs e)
+    {
+        var on = ChkBatchSelectAll.IsChecked == true;
+        foreach (var r in _batchRows) r.IsSelected = on;
+        UpdateBatchFooter();
     }
 
     /// <summary>§3: below 1100 px the progress card stacks Review under the counts.</summary>
@@ -3649,19 +4063,126 @@ public partial class MainWindow : Window
         if (BtnIssueBatch == null) return;
         var targets = IssueBatchTargets().Count;
         var pending = IssueBatchPendingCount();
-        BtnIssueBatch.IsEnabled = !_batchIssuing && targets > 0 && pending == 0;
+        var needsAttention = _batchRows.Count(r => BatchRowHasContent(r)
+            && r.ReviewState == "NeedsAttention" && r.Status is not ("Issued" or "Skipped"));
+        BtnIssueBatch.IsEnabled = !_batchIssuing && targets > 0 && pending == 0 && needsAttention == 0;
         TxtIssueBatchN.Text = targets.ToString();
         TxtIssueBatchHint.Text = BtnIssueBatch.IsEnabled
             ? ""
+            : needsAttention > 0 ? $"{needsAttention} row{(needsAttention == 1 ? "" : "s")} need attention"
             : $"Approve or skip {pending} more to unlock";
         // Tooltip must never be empty: enabled -> what it does, disabled ->
         // the lock reason (an empty string renders a blank tooltip box).
         BtnIssueBatch.ToolTip = BtnIssueBatch.IsEnabled
             ? $"Issue the {targets} approved card{(targets == 1 ? "" : "s")} in one batch (Ctrl+Shift+I)"
             : _batchIssuing ? "Issuing approved cards…"
+            : needsAttention > 0 ? $"{needsAttention} row{(needsAttention == 1 ? "" : "s")} need attention — re-issue or skip first"
             : pending > 0
                 ? $"Approve or skip {pending} more to unlock"
                 : "No approved cards to issue";
+    }
+
+    // ---------------- replace-on-issue dialog ----------------
+
+    internal enum ReplaceChoice { Replace, UseSaved, Cancel }
+
+    /// <summary>Test hook: replaces the modal Replace dialog. Return null to show it.</summary>
+    internal static Func<BatchRow, ReplaceChoice?>? ReplaceChoiceOverride;
+
+    private IDForge.Core.Data.Employee? FindLiveEmployee(string uid)
+    {
+        var n = Core.Uid.Normalize(uid);
+        return n != null ? _svc.Store.FindEmployeeByUid(n) : null;
+    }
+
+    /// <summary>"Replace existing record?" — Field | Saved | New table with only the
+    /// changed fields. Cancel is the default (Enter cancels).</summary>
+    internal async Task<ReplaceChoice> ConfirmReplaceOnIssueAsync(BatchRow row, Window owner)
+    {
+        if (ReplaceChoiceOverride != null)
+        {
+            var o = ReplaceChoiceOverride(row);
+            if (o.HasValue) return o.Value;
+        }
+        var emp = row.UidConflictEmployee ?? FindLiveEmployee(row.Uid);
+        if (emp == null) return ReplaceChoice.Cancel;
+        var dlg = new IDForge.Dialogs.AppDialog
+        {
+            Owner = owner, Title = "Replace existing record?",
+            Heading = "Replace existing record?"
+        };
+        dlg.SetBody(BuildReplaceDiffBody(row, emp));
+        var result = ReplaceChoice.Cancel;
+        dlg.AddButton("Cancel", isCancel: true, isDefault: true,
+            onClick: () => dlg.CloseWith(false));
+        dlg.AddButton("Use saved", onClick: () => { result = ReplaceChoice.UseSaved; dlg.CloseWith(true); });
+        dlg.AddButton("Replace", onClick: () => { result = ReplaceChoice.Replace; dlg.CloseWith(true); });
+        dlg.ShowDialog();
+        return result;
+    }
+
+    /// <summary>Body for the replace dialog: sentence + Field|Saved|New grid of
+    /// changed fields only (new values highlighted).</summary>
+    private static UIElement BuildReplaceDiffBody(BatchRow row, IDForge.Core.Data.Employee emp)
+    {
+        static string N(string? s) => (s ?? "").Trim();
+        static string FN(string? s) => string.IsNullOrWhiteSpace(s) ? "—" : Path.GetFileName(s);
+        static bool Diff(string? a, string? b) =>
+            !string.Equals(N(a), N(b), StringComparison.OrdinalIgnoreCase);
+        var fields = new List<(string Field, string Saved, string Neu)>();
+        if (Diff(row.Name, emp.Name)) fields.Add(("Name", N(emp.Name), N(row.Name)));
+        if (Diff(row.Position, emp.Position)) fields.Add(("Position", N(emp.Position), N(row.Position)));
+        if (Diff(row.Blood, emp.BloodGroup)) fields.Add(("Blood group", N(emp.BloodGroup), N(row.Blood)));
+        if (Diff(row.Contract, emp.ContractType)) fields.Add(("Contract type", N(emp.ContractType), N(row.Contract)));
+        if (Diff(FN(row.PhotoPath), FN(emp.PhotoPath))) fields.Add(("Photo", FN(emp.PhotoPath), FN(row.PhotoPath)));
+
+        var root = new StackPanel();
+        root.Children.Add(new TextBlock
+        {
+            Text = $"ID {row.Uid} already has a card. Your details will replace it.",
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8)
+        });
+        var table = new Grid();
+        table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (int r = 0; r < fields.Count; r++) table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        string[] heads = { "Field", "Saved", "New" };
+        for (int c = 0; c < 3; c++)
+        {
+            var h = new TextBlock { Text = heads[c], FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 8, 4) };
+            Grid.SetRow(h, 0); Grid.SetColumn(h, c);
+            table.Children.Add(h);
+        }
+        int ri = 1;
+        foreach (var (f, saved, neu) in fields)
+        {
+            var c0 = new TextBlock { Text = f, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 8, 4), TextTrimming = TextTrimming.CharacterEllipsis };
+            var c1 = new TextBlock { Text = saved, Margin = new Thickness(0, 0, 8, 4), TextTrimming = TextTrimming.CharacterEllipsis };
+            var c2 = new TextBlock
+            {
+                Text = neu, Margin = new Thickness(0, 0, 8, 4), FontWeight = FontWeights.SemiBold,
+                Background = new SolidColorBrush(Color.FromArgb(0x22, 0xD9, 0x77, 0x06)),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            foreach (var (tb, col) in new[] { (c0, 0), (c1, 1), (c2, 2) })
+            { Grid.SetRow(tb, ri); Grid.SetColumn(tb, col); table.Children.Add(tb); }
+            ri++;
+        }
+        root.Children.Add(table);
+        return root;
+    }
+
+    /// <summary>Writes a History (AuditLog) row keeping the employee's current
+    /// details before a Replace-on-issue overwrites them.</summary>
+    internal void SnapshotEmployeeBeforeReplace(BatchRow row)
+    {
+        var emp = FindLiveEmployee(row.Uid);
+        if (emp == null) return;
+        var detail = $"name={emp.Name}; position={emp.Position}; blood={emp.BloodGroup}; " +
+            $"contract={emp.ContractType}; photo={Path.GetFileName(emp.PhotoPath ?? "")}";
+        _svc.Store.LogAudit(emp.Id, "replace", $"Replaced saved details on issue (uid {emp.Uid}): {detail}");
     }
 
     private async void BtnIssueBatch_Click(object sender, RoutedEventArgs e)
@@ -3700,6 +4221,21 @@ public partial class MainWindow : Window
         {
             foreach (var row in targets)
             {
+                // "Replace on issue" rows confirm the record replacement one at a
+                // time, in row order, before anything is issued for them.
+                if (row.CardType == "Replace on issue")
+                {
+                    var choice = await ConfirmReplaceOnIssueAsync(row, dlgOwner);
+                    if (choice == ReplaceChoice.UseSaved)
+                    {
+                        var savedEmp = row.UidConflictEmployee
+                            ?? FindLiveEmployee(row.Uid);
+                        if (savedEmp != null) ApplySavedEmployeeToRow(row, savedEmp);
+                        break;   // batch stops; the row waits for the Re-issue step
+                    }
+                    if (choice == ReplaceChoice.Cancel) break;   // row stays Replace on issue
+                    SnapshotEmployeeBeforeReplace(row);          // History keeps the old details
+                }
                 var err = ValidateBatchRow(row, seen);
                 if (err == null && row.Cutout == null)
                     err = "photo not processed";
@@ -3721,6 +4257,10 @@ public partial class MainWindow : Window
                     row.CardIssueId = outcome.Issue?.Id;
                     row.Approved = false;   // consumed
                     issued++;
+                    // D18: batch issues land in the record's history timeline too.
+                    if (outcome.Issue != null)
+                        _svc.Store.LogAudit(outcome.Issue.EmployeeId, "issue",
+                            $"Issued v{outcome.Issue.Version} via batch");
                 }
                 else
                 {
@@ -3788,10 +4328,15 @@ public partial class MainWindow : Window
     }
 
     private string? ValidateBatchRow(BatchRow row, HashSet<string> seenUids)
+        // Re-issue and Replace-on-issue rows target an existing employee on
+        // purpose — the uidExists guard only applies to new cards.
         => BatchValidator.Validate(
             new BatchRowData(row.Uid, row.Name, row.Blood, row.Position, row.Contract,
                 row.PrintDateText, row.PhotoPath),
-            seenUids, uid => _svc.Store.FindEmployeeByUid(uid) != null);
+            seenUids,
+            row.CardType is "Re-issue" or "Replace on issue"
+                ? _ => false
+                : uid => _svc.Store.FindEmployeeByUid(uid) != null);
 
     private async void StartBatch_Click(object sender, RoutedEventArgs e)
     {

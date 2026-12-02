@@ -1,0 +1,13 @@
+<Window x:Class="IDForge.Dialogs.CardPreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Card preview" Width="480" Height="720" MinWidth="360" MinHeight="480"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource PanelBrush}"
+        FontFamily="{StaticResource AppFontFamily}"
+        Icon="pack://application:,,,/IDForge;component/app.ico"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <Viewbox Stretch="Uniform" Margin="16">
+        <Image x:Name="ImgCard" Stretch="Uniform"/>
+    </Viewbox>
+</Window>

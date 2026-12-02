@@ -1,0 +1,10 @@
+<Window x:Class="IDForge.NewCardPopupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="New card" Width="1240" Height="800" MinWidth="980" MinHeight="620"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BackgroundBrush}"
+        FontFamily="{StaticResource AppFontFamily}"
+        Icon="pack://application:,,,/IDForge;component/app.ico"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+</Window>

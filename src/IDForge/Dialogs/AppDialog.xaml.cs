@@ -164,16 +164,26 @@ public partial class AppDialog : Window
     }
 
     /// <summary>Crash report shown on launch after an abnormal previous exit:
-    /// the crash.log tail in a read-only box, with Copy / Export / Close.</summary>
+    /// the crash.log tail in a read-only multi-line box, with Copy / Export /
+    /// Close, plus the log path so the owner can open the full file.</summary>
     public static void ShowCrashReport(Window? owner, string logPath)
+    {
+        var dlg = BuildCrashReport(owner, logPath);
+        dlg.ShowDialog();
+    }
+
+    /// <summary>Builds the crash report without showing it (tests inspect
+    /// and drive the log box).</summary>
+    internal static AppDialog BuildCrashReport(Window? owner, string logPath)
     {
         var dlg = new AppDialog
         {
             Owner = SafeOwner(owner),
             Title = "Previous session crashed",
             Heading = "IDForge closed unexpectedly last time.",
-            Width = 560, SizeToContent = SizeToContent.Height,
-            MaxHeight = 480
+            Width = 640, Height = 560,
+            SizeToContent = SizeToContent.Manual,
+            ResizeMode = ResizeMode.CanResizeWithGrip
         };
         string tail;
         try
@@ -182,19 +192,32 @@ public partial class AppDialog : Window
             tail = text.Length > 6000 ? "…\n" + text[^6000..] : text;
         }
         catch (Exception ex) { tail = $"(could not read crash.log: {ex.Message})"; }
-        var box = new TextBox
+        var panel = new StackPanel();
+        panel.Children.Add(new TextBlock
         {
-            Text = tail,
-            IsReadOnly = true,
-            TextWrapping = TextWrapping.NoWrap,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Text = $"Log: {logPath}",
             FontFamily = new FontFamily("Consolas"),
             FontSize = 11,
-            Margin = new Thickness(0, 8, 0, 0),
-            AcceptsReturn = true
+            Foreground = (Brush)dlg.FindResource("MutedBrush"),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            ToolTip = logPath
+        });
+        var box = new TextBox
+        {
+            Name = "TxtCrashLog",
+            Text = tail,
+            IsReadOnly = true,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            FontFamily = new FontFamily("Consolas"),
+            FontSize = 11,
+            Height = 340,
+            Margin = new Thickness(0, 6, 0, 0)
         };
-        dlg.SetBody(box);
+        panel.Children.Add(box);
+        dlg.SetBody(panel);
         dlg.AddButton("Copy to clipboard", () =>
         {
             try { Clipboard.SetText(File.ReadAllText(logPath)); } catch { }
@@ -213,7 +236,7 @@ public partial class AppDialog : Window
             catch { }
         });
         dlg.AddButton("Close", isDefault: true, isCancel: true);
-        dlg.ShowDialog();
+        return dlg;
     }
 
     /// <summary>Single-line text prompt (batch rename / new batch name).

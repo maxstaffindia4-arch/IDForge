@@ -40,7 +40,7 @@ public class Phase4Tests
     private static string[] ColumnHeaders(MainWindow w)
     {
         var dg = (DataGrid)w.FindName("DgBatch")!;
-        return dg.Columns.Select(c => c.Header?.ToString() ?? "").ToArray();
+        return dg.Columns.Select(c => c.Header as string ?? "").ToArray();
     }
 
     [Fact]
@@ -146,7 +146,10 @@ public class Phase4Tests
                     IssuedAt = new DateTimeOffset(2026, 1, 10, 9, 0, 0, TimeSpan.Zero)
                 });
 
-                w.BatchRows.Add(new BatchRow { Uid = uid, Name = "Old Timer" });
+                var oldRow = new BatchRow { Uid = uid, Name = "Old Timer" };
+                oldRow.UidConflictChoice = "saved";
+                oldRow.UidConflictChoiceForUid = uid;
+                w.BatchRows.Add(oldRow);
                 w.BatchRows.Add(new BatchRow { Uid = "70000022", Name = "New Person" });
                 w.UpdateBatchSummary();
                 var rows = w.BatchRows.ToList();
@@ -507,8 +510,8 @@ public class Phase4Tests
             try
             {
                 var dg = (DataGrid)w.FindName("DgBatch")!;
-                var employee = dg.Columns.First(c => (string)c.Header! == "Employee");
-                var message = dg.Columns.First(c => (string)c.Header! == "Message");
+                var employee = dg.Columns.First(c => c.Header as string == "Employee");
+                var message = dg.Columns.First(c => c.Header as string == "Message");
                 // §2.6: Employee and Message are both star columns (mins 220/200).
                 Assert.True(employee.Width.IsStar);
                 Assert.True(message.Width.IsStar);

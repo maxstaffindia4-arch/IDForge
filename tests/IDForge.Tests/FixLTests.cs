@@ -147,4 +147,43 @@ public class FixLTests
             }
         });
     }
+
+    [Fact]
+    public void Resume_Prompt_Cancel_Dismisses_Without_Deleting_Rows()
+    {
+        WpfSta.Run(() =>
+        {
+            var win = FixPassTests.NewWindow();
+            long sid = 0;
+            try
+            {
+                sid = win.Svc.Store.CreateBatchSession("Resume test");
+                var e = new IDForge.Core.Data.BatchRowEntry
+                {
+                    SessionId = sid, Uid = "20250101", Name = "Resume Test",
+                    Position = "Intern", Status = "Draft"
+                };
+                e.Id = win.Svc.Store.SaveBatchRow(e);
+
+                MainWindow.SkipResumePrompt = false;
+                MainWindow.ConfirmResumeBatch = _ => false;   // user clicks Cancel
+                win.MaybeOfferResume();
+
+                // Cancel must not re-offer the session at next launch, but the
+                // rows stay in the store (session shows as Completed). Assert on
+                // this session specifically — the test DB is shared, so other
+                // tests may leave their own open sessions behind.
+                Assert.Equal("Completed",
+                    win.Svc.Store.BatchSessions().First(s => s.Id == sid).Status);
+                Assert.Single(win.Svc.Store.BatchRows(sid));
+            }
+            finally
+            {
+                MainWindow.ConfirmResumeBatch = null;
+                MainWindow.SkipResumePrompt = true;
+                try { if (sid != 0) win.Svc.Store.CompleteBatchSession(sid); } catch { }
+                win.Close();
+            }
+        });
+    }
 }

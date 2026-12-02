@@ -494,13 +494,16 @@ public class BatchParityTests
             {
                 var dg = Find<DataGrid>(win, "DgBatch");
                 var headers = dg.Columns.Select(c => c.Header?.ToString()).ToArray();
-                Assert.Equal(new[] { "", "#", "Employee", "Employee ID", "Blood group",
+                Assert.IsType<CheckBox>(dg.Columns[0].Header);   // select-all checkbox
+                Assert.Equal(new[] { "#", "Employee", "Employee ID", "Blood group",
                     "Position", "Contract", "Print date", "Card type", "Status", "Message" },
-                    headers);
+                    headers.Skip(1).ToArray());
                 // no Photo column, no plain-text Status column (§2.6/D3)
                 Assert.DoesNotContain("Photo", headers);
-                Assert.True(dg.MinWidth >= 1080);
-                Assert.Equal(44, dg.RowHeight);
+                Assert.True(dg.MinWidth >= 480 && dg.MinWidth <= 560,
+                    $"DgBatch MinWidth={dg.MinWidth} must let the grid fit narrow windows; " +
+                    "column overflow scrolls inside the grid");
+                Assert.Equal(44, dg.MinRowHeight);
                 Assert.Equal(ScrollBarVisibility.Auto,
                     dg.GetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty));
             }
@@ -605,7 +608,7 @@ public class BatchParityTests
                 var brush = Assert.IsType<SolidColorBrush>(row.UidInvalidBrush);
                 Assert.Equal(Color.FromRgb(0xEF, 0x44, 0x44), brush.Color);
                 Assert.True(row.MessageIsError);
-                Assert.Contains("4–15 digits", row.Message);
+                Assert.Contains("letters and digits", row.Message);
 
                 // valid uid clears it
                 row.Uid = "88000002";
@@ -678,12 +681,16 @@ public class BatchParityTests
                 var dg = Find<DataGrid>(win, "DgBatch");
                 win.UpdateLayout();
 
+                // Grid selection moves the "current" row only — it must not
+                // check/uncheck the Select boxes (multi-select is checkbox-driven).
                 dg.SelectedItem = win.BatchRows[0];
-                Assert.True(win.BatchRows[0].IsSelected);
+                Assert.Same(win.BatchRows[0], dg.SelectedItem);
+                Assert.False(win.BatchRows[0].IsSelected);
                 Assert.False(win.BatchRows[1].IsSelected);
-                Assert.Equal("1 selected", Find<TextBlock>(win, "TxtBatchShowing").Text);
+                Assert.Equal("", Find<TextBlock>(win, "TxtBatchShowing").Text);
 
-                // checkbox toggles selection state without moving grid selection
+                // checking boxes accumulates selection independently of the grid
+                win.BatchRows[0].IsSelected = true;
                 win.BatchRows[1].IsSelected = true;
                 Assert.Equal("2 selected", Find<TextBlock>(win, "TxtBatchShowing").Text);
             }
@@ -716,6 +723,9 @@ public class BatchParityTests
                 var row = AddRow(win, "91000001", "Re Issue Person", "NeedsReview");
                 row.PrintDateText = "2026-12-01";
                 row.Contract = "Contractual";
+                // existing UID is a conflict until the operator picks Use saved
+                row.UidConflictChoice = "saved";
+                row.UidConflictChoiceForUid = "91000001";
                 win.UpdateBatchSummary();
 
                 Assert.Equal("Re-issue", row.CardType);

@@ -193,14 +193,16 @@ public class Phase7Tests
                 win.UpdateStatusBar();
                 var status = (TextBlock)win.FindName("TxtStatusBackup")!;
                 var navWarn = (TextBlock)win.FindName("TxtBackupAgeWarn")!;
-                Assert.Contains("8 days ago", status.Text);
-                Assert.Contains("Back up now?", status.Text);
+                // D4: the status bar always shows the plain backup date; the
+                // age warning lives on the nav card (TxtBackupAgeWarn).
+                Assert.Contains("Last backup", status.Text);
+                Assert.DoesNotContain("days ago", status.Text);
                 Assert.Equal(Visibility.Visible, navWarn.Visibility);
                 Assert.Contains("8 days ago", navWarn.Text);
+                Assert.Contains("Back up now?", navWarn.Text);
 
                 AppSettings.LastBackupAt = DateTime.Now.AddDays(-2);
                 win.UpdateStatusBar();
-                Assert.DoesNotContain("Back up now?", status.Text);
                 Assert.Equal(Visibility.Collapsed, navWarn.Visibility);
             }
             finally

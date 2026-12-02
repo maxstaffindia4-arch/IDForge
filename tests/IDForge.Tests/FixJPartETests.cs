@@ -165,13 +165,15 @@ public class FixJPartETests : IDisposable
     }
 
     [Fact]
-    public void Column_Header_Reads_Last_Issued()
+    public void Column_Header_Reads_Issued_On()
     {
+        // Records parity plan §4.3: the sortable column is "Issued on".
         var xaml = File.ReadAllText(Path.GetFullPath(Path.Combine(
             AppContext.BaseDirectory, "..", "..", "..", "..", "..",
             "src", "IDForge", "MainWindow.xaml")));
-        Assert.Contains("Header=\"Last issued\"", xaml);
-        Assert.DoesNotContain("Header=\"Issued on\"", xaml);
+        // Header is a StackPanel (label + sort glyph), so match the TextBlock text.
+        Assert.Contains("Text=\"Issued on\"", xaml);
+        Assert.DoesNotContain("Header=\"Last issued\"", xaml);
     }
 
     [Fact]

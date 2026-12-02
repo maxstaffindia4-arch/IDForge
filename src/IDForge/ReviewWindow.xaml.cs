@@ -160,9 +160,9 @@ public partial class ReviewWindow : Window
         return CmbFilter?.SelectedIndex switch
         {
             // Not yet approved: everything still needing a decision.
-            1 => r.ReviewState is "ReadyToReview" or "Reissue" or "NeedsAttention" or "Processing" or "Draft",
+            1 => r.ReviewState is "ReadyToReview" or "Reissue" or "ReplaceOnIssue" or "NeedsAttention" or "Processing" or "Draft",
             2 => r.ReviewState == "NeedsAttention",
-            3 => r.ReviewState is "ReadyToReview" or "Reissue",
+            3 => r.ReviewState is "ReadyToReview" or "Reissue" or "ReplaceOnIssue",
             4 => r.ReviewState == "Approved",
             5 => r.ReviewState == "Issued",
             _ => true
@@ -255,7 +255,7 @@ public partial class ReviewWindow : Window
             switch (r.ReviewState)
             {
                 case "Approved": case "Issued": approved++; break;
-                case "ReadyToReview": case "Reissue": ready++; break;
+                case "ReadyToReview": case "Reissue": case "ReplaceOnIssue": ready++; break;
                 case "NeedsAttention": attention++; break;
                 case "Processing": processing++; break;
                 case "Skipped": skipped++; break;
@@ -284,16 +284,22 @@ public partial class ReviewWindow : Window
     {
         if (BtnIssueBatch == null) return;
         var targets = _rows.Count(r => MainWindow.BatchRowHasContent(r) && r.Approved
+            && r.ReviewState != "NeedsAttention"
             && r.Status is not ("Issued" or "Skipped"));
         var pending = _rows.Count(r => MainWindow.BatchRowHasContent(r)
             && r.Status is not ("Issued" or "Skipped") && !r.Approved);
-        BtnIssueBatch.IsEnabled = !_batchIssuing && pending == 0 && targets > 0;
+        var needsAttention = _rows.Count(r => MainWindow.BatchRowHasContent(r)
+            && r.ReviewState == "NeedsAttention" && r.Status is not ("Issued" or "Skipped"));
+        BtnIssueBatch.IsEnabled = !_batchIssuing && pending == 0 && targets > 0 && needsAttention == 0;
         TxtIssueBatchLabel.Text = $"Issue batch ({targets})";
-        TxtLock.Text = pending > 0 ? $"Approve or skip {pending} more to unlock" : "";
-        TxtLock.Visibility = pending > 0 && !_batchIssuing ? Visibility.Visible : Visibility.Collapsed;
+        TxtLock.Text = needsAttention > 0
+            ? $"{needsAttention} row{(needsAttention == 1 ? "" : "s")} need attention — re-issue or skip first"
+            : pending > 0 ? $"Approve or skip {pending} more to unlock" : "";
+        TxtLock.Visibility = (needsAttention > 0 || pending > 0) && !_batchIssuing ? Visibility.Visible : Visibility.Collapsed;
         BtnIssueBatch.ToolTip = BtnIssueBatch.IsEnabled
             ? $"Issue the {targets} approved card{(targets == 1 ? "" : "s")} in one batch (Ctrl+Shift+I)"
             : _batchIssuing ? "Issuing approved cards…"
+            : needsAttention > 0 ? $"{needsAttention} row{(needsAttention == 1 ? "" : "s")} need attention — re-issue or skip first"
             : pending > 0 ? $"Approve or skip {pending} more to unlock"
             : "No approved cards to issue";
     }
@@ -524,7 +530,7 @@ public partial class ReviewWindow : Window
         ErrName.Text = err is "name required" or "UID required" ? err : "";
         ErrUid.Text = err switch
         {
-            "UID must be digits only (4-15)" => "Digits only, 4-15 characters.",
+            "UID must be 4-15 letters or digits" => "Letters or digits, 4-15 characters.",
             "UID already exists" or "duplicate UID in batch" => err,
             _ => ""
         };
@@ -664,9 +670,16 @@ public partial class ReviewWindow : Window
                 break;
             case "NeedsAttention":
                 TxtStatusHead.Text = "Needs attention";
-                TxtStatusDetail.Text = _rowError.Length > 0 ? _rowError : (row.Error.Length > 0 ? row.Error : "Check the highlighted fields.");
+                TxtStatusDetail.Text = row.ReviewErrorText.Length > 0 ? row.ReviewErrorText
+                    : (_rowError.Length > 0 ? _rowError : (row.Error.Length > 0 ? row.Error : "Check the highlighted fields."));
                 BtnUnapprove.Visibility = Visibility.Collapsed;
                 BtnApproveInline.Visibility = Visibility.Collapsed;
+                break;
+            case "ReplaceOnIssue":
+                TxtStatusHead.Text = "Replace on issue";
+                TxtStatusDetail.Text = "Your details will replace the saved record when the batch is issued.";
+                BtnUnapprove.Visibility = Visibility.Collapsed;
+                BtnApproveInline.Visibility = Visibility.Visible;
                 break;
             case "Processing":
                 TxtStatusHead.Text = "Processing";
@@ -716,18 +729,23 @@ public partial class ReviewWindow : Window
             return;
         }
         var row = _current;
+        // Unresolved UID conflicts block approval but keep Re-issue card enabled.
+        var conflictBlock = row.UidConflict.Length > 0 && row.CardType != "Replace on issue";
         var canAct = row.Status != "Processing" && !row.ReviewHasError;
-        BtnIssueThis.IsEnabled = canAct;
+        BtnIssueThis.IsEnabled = row.Status != "Processing" && (canAct || conflictBlock || row.CardTypeIsReplace);
         BtnApproveNext.IsEnabled = canAct;
-        var isReissue = row.CardType == "Re-issue"
+        var isReissue = row.CardType == "Re-issue" || row.CardTypeIsReplace
             || (Core.Uid.Normalize(row.Uid) is { } nu && nu.Length > 0
                 && _owner.Svc.Store.FindEmployeeByUid(nu) != null);
         TxtIssueThisLabel.Text = isReissue ? "Re-issue card" : "Issue this card only";
         BtnSkip.Content = row.Status == "Skipped" ? "Include again" : "Skip for now";
         var reason = row.Status == "Processing" ? "Photo is still processing."
+            : conflictBlock ? "Re-issue or skip this card first."
             : row.ReviewHasError ? row.ReviewErrorText
             : "";
-        BtnIssueThis.ToolTip = canAct ? "Issue only this card (Ctrl+I)" : reason;
+        BtnIssueThis.ToolTip = BtnIssueThis.IsEnabled
+            ? (isReissue ? "Re-issue this card (Ctrl+I)" : "Issue only this card (Ctrl+I)")
+            : reason;
         BtnApproveNext.ToolTip = canAct ? "Approve this card and move to the next (Ctrl+Enter)" : reason;
     }
 
@@ -1036,7 +1054,12 @@ public partial class ReviewWindow : Window
         var err = BatchValidator.Validate(
             new BatchRowData(row.Uid, row.Name, row.Blood, row.Position, row.Contract,
                 row.PrintDateText, row.PhotoPath),
-            seen, uid => _owner.Svc.Store.FindEmployeeByUid(uid) != null);
+            seen,
+            // Re-issue and Replace-on-issue rows target an existing employee on
+            // purpose — the uidExists guard only applies to new cards.
+            row.CardType is "Re-issue" or "Replace on issue"
+                ? _ => false
+                : uid => _owner.Svc.Store.FindEmployeeByUid(uid) != null);
         if (err != null) return $"Cannot issue: {err}.";
         if (row.Cutout == null)
             return "Photo not processed yet — wait for processing or use Replace.";
@@ -1066,6 +1089,27 @@ public partial class ReviewWindow : Window
         row.Status = "Approved";
         _owner.PersistBatchRow(row);
         UpdateBanner(row); UpdateStatusBlock(row); UpdateActionButtons(); UpdateProgress(); UpdateIssueBatchButton();
+
+        // "Replace on issue" rows confirm the record replacement before issuing.
+        if (row.CardType == "Replace on issue")
+        {
+            var choice = await _owner.ConfirmReplaceOnIssueAsync(row, this);
+            if (choice == MainWindow.ReplaceChoice.UseSaved)
+            {
+                var savedEmp = row.UidConflictEmployee;
+                if (savedEmp != null) _owner.ApplySavedEmployeeToRow(row, savedEmp);
+                TxtStatus.Text = "Filled from the saved record — it is now a Re-issue.";
+                UpdateBanner(row); UpdateStatusBlock(row); UpdateActionButtons();
+                UpdateProgress(); UpdateIssueBatchButton(); _view.Refresh();
+                return null;
+            }
+            if (choice == MainWindow.ReplaceChoice.Cancel)
+            {
+                TxtStatus.Text = "Issue cancelled — the row stays Replace on issue.";
+                return null;
+            }
+            _owner.SnapshotEmployeeBeforeReplace(row);
+        }
 
         row.AttemptCount++;
         _owner.PersistBatchRow(row);           // persist attempt so RowId/key are stable
@@ -1176,11 +1220,49 @@ public partial class ReviewWindow : Window
         ValidateRowInline();
         var row = _current;
         if (row.Status == "Issued") { TxtStatus.Text = $"{rowLabel(row)} already issued."; return; }
+        if (TryResolveConflictByReissue(row)) { UpdateActionButtons(); return; }
 
         BtnIssueThis.IsEnabled = false;
         TxtStatus.Text = "Issuing...";
         try { await IssueRowAsync(row, confirm: true, quiet: false); }
         finally { UpdateActionButtons(); }
+    }
+
+    /// <summary>"Re-issue card" on an unresolved UID conflict: opens the Re-issue
+    /// dialog; confirming marks the row Re-issue and approved.</summary>
+    private bool TryResolveConflictByReissue(BatchRow row)
+    {
+        if (row.UidConflict != "existing" || row.CardType is "Re-issue" or "Replace on issue")
+            return false;
+        var emp = row.UidConflictEmployee;
+        var lastIssue = emp != null ? _owner.Svc.Store.LatestIssue(emp.Id) : null;
+        var today = Validity.TodayInDhaka();
+        var issuedOn = lastIssue?.IssuedAt.LocalDateTime ?? today.ToDateTime(TimeOnly.MinValue);
+        var dlg = new IDForge.Dialogs.ReissueDialog(
+            Messages.ReissueHeading(string.IsNullOrWhiteSpace(row.Name) ? row.Uid : row.Name),
+            Messages.ReissueBody(issuedOn), today,
+            d => Core.DateInput.ValidateReissue(d, lastIssue?.PrintDate))
+        { Owner = this };
+        if (dlg.ShowDialog() != true)
+        {
+            TxtStatus.Text = "Re-issue cancelled.";
+            return true;   // handled — do not issue
+        }
+        if (dlg.PrintDate is { } pd) row.PrintDateText = pd.ToString("yyyy-MM-dd");
+        row.CardType = "Re-issue";
+        row.UidConflictEmployee = null;
+        row.UidConflictIssuedOn = "";
+        row.UidConflict = "";
+        row.UidConflictChoice = "saved";
+        row.UidConflictChoiceForUid = Core.Uid.Normalize(row.Uid) ?? row.Uid;
+        row.Approved = true;
+        row.Error = "";
+        _owner.PersistBatchRow(row);
+        _owner.UpdateBatchSummary();
+        UpdateBanner(row); UpdateStatusBlock(row); UpdateActionButtons();
+        UpdateProgress(); UpdateIssueBatchButton(); _view.Refresh();
+        TxtStatus.Text = $"Marked {rowLabel(row)} as Re-issue.";
+        return true;
     }
 
     private static string rowLabel(BatchRow r) => string.IsNullOrWhiteSpace(r.Name) ? r.Uid : $"{r.Name} ({r.Uid})";

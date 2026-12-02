@@ -8,9 +8,9 @@ using IDForge;
 
 namespace IDForge.Tests;
 
-/// <summary>Fix K-B — Records layout: the grid must end above the bottom
-/// button bar, and the bar has its own opaque background so no grid content
-/// or scrollbar shows through the gaps between buttons.</summary>
+/// <summary>Records parity (RECORDS_VISUAL_PARITY_PLAN): the detail pane is a
+/// fixed 340 px column beside the grid, always visible, with its action row
+/// pinned to the bottom; the grid never overlaps it.</summary>
 [Collection("Wpf")]
 public class FixKPartBTests
 {
@@ -41,17 +41,11 @@ public class FixKPartBTests
         return new Rect(tl, new Size(el.ActualWidth, el.ActualHeight));
     }
 
-    private static void AssertOpaqueBar(Panel bar)
-    {
-        var bg = bar.Background as SolidColorBrush;
-        Assert.NotNull(bg);
-        Assert.Equal(255, bg!.Color.A);
-    }
-
     [Theory]
+    [InlineData(1280, 800)]
+    [InlineData(1100, 700)]
     [InlineData(860, 620)]
-    [InlineData(1331, 700)]
-    public void Records_Grid_Ends_Above_Opaque_Button_Bar(int w, int h)
+    public void Records_Detail_Pane_Fixed_340_And_No_Overlap(int w, int h)
     {
         WpfSta.Run(() =>
         {
@@ -60,22 +54,25 @@ public class FixKPartBTests
             {
                 var page = (FrameworkElement)win.FindName("PageRecords")!;
                 var grid = (FrameworkElement)win.FindName("LstRecords")!;
-                var actions = (StackPanel)win.FindName("PnlRecActions")!;
-                var tools = (StackPanel)win.FindName("PnlRecTools")!;
+                var pane = (FrameworkElement)win.FindName("PnlRecDetail")!;
+                var btnDelete = (FrameworkElement)win.FindName("BtnDeleteRec")!;
 
+                // D17: the pane is always visible at exactly 340 px.
+                Assert.Equal(Visibility.Visible, pane.Visibility);
+                Assert.Equal(340.0, pane.ActualWidth, 1.0);
+
+                // The grid ends at the pane's left edge — never overlaps it.
                 var gridBounds = BoundsIn(grid, page);
-                var actionsBounds = BoundsIn(actions, page);
-                var toolsBounds = BoundsIn(tools, page);
+                var paneBounds = BoundsIn(pane, page);
+                Assert.True(gridBounds.Right <= paneBounds.Left + 0.5,
+                    $"grid right {gridBounds.Right:F1} overlaps pane left {paneBounds.Left:F1}");
 
-                Assert.True(gridBounds.Bottom <= actionsBounds.Top + 0.5,
-                    $"grid bottom {gridBounds.Bottom:F1} overlaps bar top {actionsBounds.Top:F1}");
-                Assert.True(actionsBounds.Bottom <= toolsBounds.Top + 0.5,
-                    "action bar overlaps tools bar");
-                Assert.True(toolsBounds.Bottom <= page.ActualHeight + 0.5,
-                    "tools bar extends past page bottom");
-
-                AssertOpaqueBar(actions);
-                AssertOpaqueBar(tools);
+                // The pane's action buttons are inside the page's visible area.
+                var deleteBounds = BoundsIn(btnDelete, page);
+                Assert.True(deleteBounds.Bottom <= page.ActualHeight + 0.5,
+                    $"Delete button bottom {deleteBounds.Bottom:F1} past page bottom {page.ActualHeight:F1}");
+                Assert.True(deleteBounds.Right <= paneBounds.Right + 0.5,
+                    "Delete button overflows the detail pane");
             }
             finally { win.Close(); }
         });
@@ -92,8 +89,9 @@ public class FixKPartBTests
 
             foreach (var (w, h, name) in new[]
             {
-                (860, 620, "records-860x620.png"),
-                (1331, 700, "records-1331x700.png")
+                (1280, 800, "records-1280x800.png"),
+                (1100, 700, "records-1100x700.png"),
+                (860, 620, "records-860x620.png")
             })
             {
                 var win = NewShownRecordsWindow(w, h);
