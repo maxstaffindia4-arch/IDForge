@@ -52,6 +52,10 @@
                     <TextBlock x:Name="TxtCount" Text="0" FontSize="11"
                                Foreground="{StaticResource SecondaryTextBrush}"/>
                 </Border>
+                <CheckBox x:Name="ChkSelectAll" Content="Select all" FontSize="12"
+                          VerticalAlignment="Center" Margin="14,0,0,0"
+                          Foreground="{StaticResource SecondaryTextBrush}"
+                          Checked="ChkSelectAll_Changed" Unchecked="ChkSelectAll_Changed"/>
             </StackPanel>
             <TextBlock x:Name="TxtHint" Text="Double-click a batch to open it"
                        FontSize="12" Foreground="{StaticResource SecondaryTextBrush}"
@@ -94,6 +98,7 @@
                 <!-- rows / empty state -->
                 <Grid Grid.Row="1">
                     <ListBox x:Name="LstBatches" BorderThickness="0" Background="Transparent"
+                             SelectionMode="Extended"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              MouseDoubleClick="LstBatches_MouseDoubleClick">
                         <ListBox.ItemContainerStyle>

@@ -32,8 +32,36 @@ public partial class ManageBatchesWindow : Window
         _currentSessionId = currentSessionId;
         _onOpen = onOpen;
         _onCurrentRenamed = onCurrentRenamed;
-        LstBatches.SelectionChanged += (_, _) => UpdateButtons();
+        LstBatches.SelectionChanged += LstBatches_SelectionChanged;
         Loaded += (_, _) => Reload();
+    }
+
+    private bool _syncingSelectAll;
+
+    private void LstBatches_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        SyncSelectAllCheckBox();
+        UpdateButtons();
+    }
+
+    private void SyncSelectAllCheckBox()
+    {
+        if (ChkSelectAll == null) return;
+        _syncingSelectAll = true;
+        try
+        {
+            var total = LstBatches.Items.Count;
+            var sel = LstBatches.SelectedItems.Count;
+            ChkSelectAll.IsChecked = sel == 0 ? false : sel == total ? true : null;
+        }
+        finally { _syncingSelectAll = false; }
+    }
+
+    private void ChkSelectAll_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_syncingSelectAll || ChkSelectAll == null) return;
+        if (ChkSelectAll.IsChecked == true) LstBatches.SelectAll();
+        else LstBatches.SelectedItems.Clear();
     }
 
     internal sealed class Row
@@ -119,17 +147,22 @@ public partial class ManageBatchesWindow : Window
 
     private void BtnDelete_Click(object sender, RoutedEventArgs e)
     {
-        if (Selected is not { } r) return;
-        var ok = ConfirmDeleteOverride?.Invoke(this, "Delete batch",
-                $"Delete \"{r.Session.Name}\" and its {r.Session.RowCount} row(s)?",
-                "This cannot be undone.", "Delete")
-            ?? AppDialog.Confirm(this, "Delete batch",
-                $"Delete \"{r.Session.Name}\" and its {r.Session.RowCount} row(s)?",
-                "This cannot be undone.", "Delete", destructive: true);
+        var rows = LstBatches.SelectedItems.OfType<Row>().ToList();
+        if (rows.Count == 0) return;
+        var totalRows = rows.Sum(r => r.RowCount);
+        var batchWord = rows.Count == 1 ? "batch" : "batches";
+        var ok = ConfirmDeleteOverride?.Invoke(this, "Delete batches",
+                $"Delete {rows.Count} {batchWord}?",
+                $"This removes {totalRows} row(s) across {rows.Count} {batchWord}. This cannot be undone.",
+                "Delete")
+            ?? AppDialog.Confirm(this, "Delete batches",
+                $"Delete {rows.Count} {batchWord}?",
+                $"This removes {totalRows} row(s) across {rows.Count} {batchWord}. This cannot be undone.",
+                "Delete", destructive: true);
         if (!ok) return;
         try
         {
-            _store.DeleteBatchSession(r.Session.Id);
+            _store.DeleteBatchSessions(rows.Select(r => r.Session.Id).ToList());
             Reload();
         }
         catch (Exception ex) { App.LogCrash(ex, notify: false); }

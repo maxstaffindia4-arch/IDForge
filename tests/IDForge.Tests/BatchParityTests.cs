@@ -1368,6 +1368,69 @@ public class BatchParityTests
         });
     }
 
+    /// <summary>Manage batches: Select-all checkbox, Ctrl-style multi-select,
+    /// cancel-safe bulk delete — confirm states batch count + total rows and
+    /// deletion removes every selected session and its rows.</summary>
+    [Fact]
+    public void ManageBatches_SelectAll_And_Bulk_Delete()
+    {
+        WpfSta.Run(() =>
+        {
+            var win = NewShownBatch(1280, 800);
+            List<long> ids = new();
+            IDForge.Dialogs.ManageBatchesWindow? dlg = null;
+            try
+            {
+                ids = SeedSessions(win, 4, "Bulk");
+                dlg = new IDForge.Dialogs.ManageBatchesWindow(win, win.Svc.Store,
+                    currentSessionId: 0, onOpen: _ => { });
+                dlg.Show();
+                dlg.UpdateLayout();
+
+                var grid = (ListBox)dlg.FindName("LstBatches")!;
+                var chk = (CheckBox)dlg.FindName("ChkSelectAll")!;
+                Assert.Equal(SelectionMode.Extended, grid.SelectionMode);
+                Assert.True(grid.Items.Count >= 4);
+
+                // Select all via the checkbox
+                chk.IsChecked = true;
+                Assert.Equal(grid.Items.Count, grid.SelectedItems.Count);
+
+                // Cancel path: nothing deleted
+                string? seenBody = null;
+                IDForge.Dialogs.ManageBatchesWindow.ConfirmDeleteOverride =
+                    (_, _, _, body, _) => { seenBody = body; return false; };
+                ((Button)dlg.FindName("BtnDelete")!).RaiseEvent(
+                    new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Contains("row(s)", seenBody);
+                Assert.NotNull(win.Svc.Store.BatchSession(ids[0]));
+
+                // Subset selection: pick two rows directly
+                grid.SelectedItems.Clear();
+                grid.SelectedItems.Add(grid.Items[0]);
+                grid.SelectedItems.Add(grid.Items[1]);
+                Assert.Equal(2, grid.SelectedItems.Count);
+
+                // Confirm -> both sessions and their rows are gone
+                IDForge.Dialogs.ManageBatchesWindow.ConfirmDeleteOverride = (_, _, _, _, _) => true;
+                ((Button)dlg.FindName("BtnDelete")!).RaiseEvent(
+                    new RoutedEventArgs(ButtonBase.ClickEvent));
+                // Items are newest-first, so Items[0]/[1] are the last two seeded ids
+                foreach (var id in new[] { ids[^1], ids[^2] })
+                    Assert.Null(win.Svc.Store.BatchSession(id));
+                Assert.NotNull(win.Svc.Store.BatchSession(ids[0]));
+                Assert.NotNull(win.Svc.Store.BatchSession(ids[1]));
+            }
+            finally
+            {
+                IDForge.Dialogs.ManageBatchesWindow.ConfirmDeleteOverride = null;
+                try { dlg?.Close(); } catch { }
+                DeleteSessions(win, ids);
+                SettleThenClose(win);
+            }
+        });
+    }
+
     /// <summary>FIX: clicking a populated thumbnail opens the preview popover
     /// (preview + filename + Change/Remove); issued/processing rows lock the
     /// actions; RemovePhotoFor clears photo + processed state and persists.</summary>

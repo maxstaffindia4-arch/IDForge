@@ -777,6 +777,32 @@ public sealed class CardStore : IDisposable
         tx.Commit();
     }
 
+    /// <summary>Deletes several saved batches and all their rows in ONE
+    /// transaction (Manage batches multi-select delete).</summary>
+    public void DeleteBatchSessions(IReadOnlyCollection<long> ids)
+    {
+        if (ids.Count == 0) return;
+        using var tx = Conn.BeginTransaction();
+        foreach (var id in ids)
+        {
+            using (var cmd = Conn.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = "DELETE FROM BatchRows WHERE SessionId=$id";
+                cmd.Parameters.AddWithValue("$id", id);
+                cmd.ExecuteNonQuery();
+            }
+            using (var cmd = Conn.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = "DELETE FROM BatchSessions WHERE Id=$id";
+                cmd.Parameters.AddWithValue("$id", id);
+                cmd.ExecuteNonQuery();
+            }
+        }
+        tx.Commit();
+    }
+
     /// <summary>Single session by id (any status), for the Batches dropdown.</summary>
     public BatchSession? BatchSession(long id)
     {
