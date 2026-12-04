@@ -43,6 +43,13 @@ Publish a self-contained build and smoke-test launch (what CI/review uses):
 tools\review.ps1   # publishes to publish\idforge\ and launches IDForge.exe
 ```
 
+Build the installer and cut a GitHub release (cleans publish dir, verifies
+self-contained output, checks installer size — see `docs\RELEASING.md`):
+
+```powershell
+tools\release.ps1 -Publish
+```
+
 Tests:
 
 ```powershell
