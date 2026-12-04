@@ -4,9 +4,10 @@ using System.Windows.Controls;
 namespace IDForge.Dialogs;
 
 /// <summary>
-/// Phase 7 — re-issue dialog as a real XAML window on the DialogWindow style.
-/// Exposes the validated print date; "Adjust photo…" closes with
-/// <see cref="AdjustRequested"/> so the caller can route to the New card page.
+/// Re-issue dialog (UX Pilot redesign): heading + muted sentence, "New print
+/// date" field with calendar picker, inline error row, footer
+/// Cancel / Adjust photo… / Re-issue. Exposes the validated print date;
+/// "Adjust photo…" closes with <see cref="AdjustRequested"/>.
 /// </summary>
 public partial class ReissueDialog : Window
 {
@@ -26,7 +27,23 @@ public partial class ReissueDialog : Window
         TxtHeading.Text = heading;
         TxtBody.Text = body;
         TxtDate.Text = defaultDate.ToString("d/M/yyyy");
+        CalPicker.SelectedDate = defaultDate.ToDateTime(TimeOnly.MinValue);
+        CalPicker.DisplayDate = CalPicker.SelectedDate!.Value;
         _guard = guard;
+    }
+
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void Calendar_Click(object sender, RoutedEventArgs e)
+        => PopupCal.IsOpen = !PopupCal.IsOpen;
+
+    private void Cal_Selected(object? sender, SelectionChangedEventArgs e)
+    {
+        if (CalPicker.SelectedDate is DateTime dt)
+        {
+            TxtDate.Text = DateOnly.FromDateTime(dt).ToString("d/M/yyyy");
+            PopupCal.IsOpen = false;
+        }
     }
 
     private void Reissue_Click(object sender, RoutedEventArgs e)
@@ -41,13 +58,20 @@ public partial class ReissueDialog : Window
     {
         if (!Core.DateInput.TryParse(TxtDate.Text, out var d))
         {
-            TxtError.Text = "Enter a valid date as dd/MM/yyyy (e.g. 1/7/2027).";
+            ShowError("Enter a valid date as dd/MM/yyyy (e.g. 1/7/2027).");
             return false;
         }
         var problem = _guard(d);
-        if (problem != null) { TxtError.Text = problem; return false; }
+        if (problem != null) { ShowError(problem); return false; }
+        PnlError.Visibility = Visibility.Collapsed;
         PrintDate = d;
         return true;
+    }
+
+    private void ShowError(string msg)
+    {
+        TxtError.Text = msg;
+        PnlError.Visibility = Visibility.Visible;
     }
 
     private void Adjust_Click(object sender, RoutedEventArgs e)

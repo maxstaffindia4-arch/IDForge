@@ -94,7 +94,7 @@ public static class Messages
         days <= 0 ? "No backup yet. Back up now?"
                   : $"Your last backup was {days} day{(days == 1 ? "" : "s")} ago. Back up now?";
 
-    public const int BackupAgeWarningDays = 7;
+    public const int BackupAgeWarningDays = 15;
 
     public static string OutputFolderMissingConfirm => "Open Settings";
     public const string CancelLabel = "Cancel";

@@ -45,6 +45,9 @@ public partial class MainWindow : Window
     // into this window so the popup is literally the same layout.
     private NewCardPopupWindow? _popupWindow;
     private string? _popupIssuedUid;
+    private Employee? _popupEmployee;
+    private string? _popupMode;          // null = inline new card; "edit" / "reissue" in popup
+    private bool _popupDirty;
     private string _areaBeforePopup = "records";
     /// <summary>Test seam: when set and returns true, the popup is shown by the
     /// override (e.g. modeless) and ShowDialog is skipped.</summary>
@@ -86,7 +89,7 @@ public partial class MainWindow : Window
         CmbBlood.SelectedItem = "N/A";
         CmbPosition.ItemsSource = Config.Positions;
         CmbPosition.SelectedIndex = 0;
-        DpPrintDate.SelectedDate = Validity.TodayInDhaka().ToDateTime(TimeOnly.MinValue);
+        DpPrintDate.SelectedDate = DefaultPrintDateValue();
         _draftTimer.Tick += (_, _) => { _draftTimer.Stop(); SaveDraftNow(); };
         _undoTimer.Tick += (_, _) =>
         {
@@ -221,9 +224,10 @@ public partial class MainWindow : Window
                 "Resume");
         if (!ok)
         {
-            // Cancel = dismiss: don't offer again at startup. The session stays
-            // listed under Manage batches, just no longer "Open".
-            _svc.Store.CompleteBatchSession(sess.Id);
+            // Cancel = dismiss: don't offer again at startup. Complete ALL open
+            // sessions, not just the newest — otherwise the next launch offers the
+            // next-older one. Sessions stay listed under Manage batches.
+            _svc.Store.CompleteAllOpenBatchSessions();
             return;
         }
         _batchSessionId = sess.Id;
@@ -363,6 +367,7 @@ public partial class MainWindow : Window
     private void NewCardUiChanged()
     {
         if (!_shellReady) return;   // Checked/SelectionChanged fire during InitializeComponent
+        if (_popupWindow != null) _popupDirty = true;   // §2.3 unsaved-changes tracking
         SchedulePreview();
         UpdateValidityLine();
         UpdateFooterChips();
@@ -960,7 +965,7 @@ public partial class MainWindow : Window
             CmbPosition.SelectedIndex = 0;
             RadContractPerm.IsChecked = AppSettings.DefaultContract != "Contractual";
             RadContractContract.IsChecked = AppSettings.DefaultContract == "Contractual";
-            DpPrintDate.SelectedDate = Validity.TodayInDhaka().ToDateTime(TimeOnly.MinValue);
+            DpPrintDate.SelectedDate = DefaultPrintDateValue();
             SetBgModeFromTag(AppSettings.DefaultBgMode);
             _photoPath = null; _photoAddedAt = null;
             TxtPhotoName.Text = "No photo chosen"; TxtPhotoMeta.Text = "";
@@ -1141,22 +1146,28 @@ public partial class MainWindow : Window
 
     private void InitShell()
     {
-        // Settings page initial values
-        SetConfirm.IsChecked = AppSettings.ConfirmBeforeIssue;
-        SetPdf.IsChecked = AppSettings.IncludePdf;
-        TxtSaveFolder.Text = AppSettings.SaveFolder;
+        // Settings page initial values (parity plan §3)
+        SetConfirmSwitch.IsChecked = AppSettings.ConfirmBeforeIssue;
+        SetPdfSwitch.IsChecked = AppSettings.IncludePdf;
+        TxtSaveFolderBox.Text = AppSettings.SaveFolder;
+        TxtBackupFolderBox.Text = AppSettings.BackupFolder;
         // IsSelected in XAML raced ComboBox TextSearch during BAML load (crash.log
         // NRE); select the first item here instead — same default, safe timing.
         CmbContractFilter.SelectedIndex = 0;
         CmbValidityFilter.SelectedIndex = 0;
         CmbIssuedFilter.SelectedIndex = 0;
-        SetContract.ItemsSource = Config.ContractTypes;
-        SetContract.SelectedItem = AppSettings.DefaultContract;
-        SetPrintDate.SelectedIndex = 0;
-        SetBg.SelectedIndex = AppSettings.DefaultBgMode switch
+        SetContractCombo.SelectedIndex = AppSettings.DefaultContract == "Permanent" ? 1 : 0;
+        SetBgCombo.SelectedIndex = AppSettings.DefaultBgMode switch
         {
             "Model" => 1, "Keep" => 2, _ => 0
         };
+        // Print date: "today" or a fixed date (AppSettings.DefaultPrintDate).
+        var fixedPd = AppSettings.FixedDefaultPrintDate;
+        SetPrintDateCombo.SelectedIndex = fixedPd.HasValue ? 1 : 0;
+        if (fixedPd.HasValue)
+        {
+            DpSetPrintDate.SelectedDate = fixedPd.Value.ToDateTime(TimeOnly.MinValue);
+        }
         // New Card: contract + background defaults from Settings
         RadContractPerm.IsChecked = AppSettings.DefaultContract != "Contractual";
         RadContractContract.IsChecked = AppSettings.DefaultContract == "Contractual";
@@ -1172,6 +1183,8 @@ public partial class MainWindow : Window
         UpdateValidityLine();
         UpdateFooterChips();
         UpdateUidStatus();
+        RefreshBackupCard();
+        UpdateSettingsTocVisibility();
     }
 
     /// <summary>Switches the visible page + nav highlight. State is kept per page.</summary>
@@ -1191,8 +1204,41 @@ public partial class MainWindow : Window
         NavSettings.IsChecked = area == "settings";
         UpdateTitle();
         UpdateBatchBadge();   // badge colour follows the Batch checked state
-        if (area == "records") RefreshRecords();
+        if (area == "records")
+        {
+            RefreshRecords();
+            // First open: the ScrollViewer was collapsed, so SizeChanged never
+            // fired for this viewport — force a layout pass, then measure.
+            Dispatcher.BeginInvoke(() =>
+            {
+                PageRecords.UpdateLayout();
+                UpdateRecordsBodyHeight();
+            }, System.Windows.Threading.DispatcherPriority.Loaded);
+        }
         if (area == "batch") UpdateBatchSummary();   // chips/progress reflect current rows on entry
+        if (area == "settings")
+        {
+            RefreshBackupCard(); // S9 states reflect the newest backup on entry
+            SettingsScroll.ScrollToTop();
+            HighlightTocItem("SecIssuing");
+        }
+    }
+
+    /// <summary>UX-pilot parity: the contents-list item for the section the
+    /// user last jumped to gets a secondary pill + medium weight.</summary>
+    private void HighlightTocItem(string tag)
+    {
+        if (PnlSettingsToc?.Child is not Panel panel) return;
+        var active = (Brush)FindResource("SecondaryBrush");
+        var activeFg = (Brush)FindResource("TextBrush");
+        var inactiveFg = (Brush)FindResource("SecondaryTextBrush");
+        foreach (var b in panel.Children.OfType<Button>())
+        {
+            var isActive = (b.Tag as string) == tag;
+            b.Background = isActive ? active : Brushes.Transparent;
+            b.Foreground = isActive ? activeFg : inactiveFg;
+            b.FontWeight = isActive ? FontWeights.Medium : FontWeights.Normal;
+        }
     }
 
     private void UpdateTitle()
@@ -1287,7 +1333,83 @@ public partial class MainWindow : Window
         UpdateStatusBar();
         UpdateUidStatus();      // re-checks the UID and clears _uidDuplicate
         UpdateFooterChips();
-        UpdateBackupStorageInfo();
+        RefreshBackupCard();
+    }
+
+    /// <summary>Settings §3.4 status card + §3.5 deleted-records count.
+    /// S9 states: green "backed up" under 15 days, amber "old"/"never".
+    /// Age comes from the newest .idbackup file, falling back to
+    /// AppSettings.LastBackupAt; a failed backup writes no file and does
+    /// not move the age.</summary>
+    private void RefreshBackupCard()
+    {
+        if (BackupCard == null) return;
+
+        FileInfo? newest = null;
+        var dir = _svc.BackupDir;
+        try
+        {
+            if (Directory.Exists(dir))
+                foreach (var f in Directory.EnumerateFiles(dir, "*.idbackup",
+                             SearchOption.AllDirectories))
+                {
+                    var fi = new FileInfo(f);
+                    if (newest == null || fi.LastWriteTime > newest.LastWriteTime)
+                        newest = fi;
+                }
+        }
+        catch { }
+
+        var lastAt = AppSettings.LastBackupAt;
+        if (newest != null && (lastAt == null || newest.LastWriteTime > lastAt))
+            lastAt = newest.LastWriteTime;
+
+        var age = lastAt.HasValue ? DateTime.Now - lastAt.Value : (TimeSpan?)null;
+        var backedUp = age.HasValue && age.Value.TotalDays < 15;
+
+        if (backedUp)
+        {
+            var detail = $"Last backup {lastAt!.Value:dd/MM/yyyy} at {lastAt.Value:HH:mm}";
+            try
+            {
+                if (newest != null)
+                {
+                    var info = _svc.InspectBackupFile(newest.FullName);
+                    detail += $" · {info.RecordCount} card{(info.RecordCount == 1 ? "" : "s")}" +
+                              $" · {newest.Length / 1048576.0:F1} MB";
+                }
+            }
+            catch { }
+            BackupCard.Background = (Brush)FindResource("SuccessTintBrush");
+            BackupCard.BorderBrush = (Brush)FindResource("SuccessBrush");
+            BackupIconBadge.Background = (Brush)FindResource("SuccessBrush");
+            TxtBackupIcon.Foreground = (Brush)FindResource("WhiteBrush");
+            TxtBackupHeadline.Text = "Your data is backed up";
+            TxtBackupDetail.Text = detail;
+        }
+        else
+        {
+            BackupCard.Background = (Brush)FindResource("WarningTintBrush");
+            BackupCard.BorderBrush = (Brush)FindResource("WarningBrush");
+            BackupIconBadge.Background = (Brush)FindResource("WarningBrush");
+            TxtBackupIcon.Foreground = (Brush)FindResource("WhiteBrush");
+            if (age.HasValue)
+            {
+                var days = (int)Math.Floor(age.Value.TotalDays);
+                TxtBackupHeadline.Text =
+                    $"No backup for {days} day{(days == 1 ? "" : "s")}. Back up now to keep your data safe.";
+                TxtBackupDetail.Text = "Nothing is backed up automatically.";
+            }
+            else
+            {
+                TxtBackupHeadline.Text = "No backup yet. Back up now to keep your data safe.";
+                TxtBackupDetail.Text = "Nothing is backed up automatically.";
+            }
+        }
+
+        var deleted = _svc.Store.DeletedEmployees().Count;
+        TxtDeletedRecordsInfo.Text =
+            $"Deleted cards are kept for 30 days and can be brought back. {deleted} record{(deleted == 1 ? "" : "s")} waiting.";
     }
 
     private void UpdateBatchBadge()
@@ -1320,10 +1442,28 @@ public partial class MainWindow : Window
         UpdateNewCardColumns();
         UpdateBatchToolbarLayout();
         UpdateBatchProgressLayout();
+        UpdateSettingsTocVisibility();
         if (!_navManual && ActualWidth < 1100 != _navCollapsed)
             SetNavCollapsed(ActualWidth < 1100);
         else
             UpdateNavInset();
+    }
+
+    /// <summary>New-card print-date default (settings plan S11): the fixed
+    /// date when one is set, otherwise today in Dhaka.</summary>
+    private static DateTime DefaultPrintDateValue() =>
+        AppSettings.FixedDefaultPrintDate is { } d
+            ? d.ToDateTime(TimeOnly.MinValue)
+            : Validity.TodayInDhaka().ToDateTime(TimeOnly.MinValue);
+
+    /// <summary>Settings contents list (S2): 208 px column at ≥1000 px window
+    /// width, hidden below — the sections then take the full width.</summary>
+    private void UpdateSettingsTocVisibility()
+    {
+        if (PnlSettingsToc == null) return;
+        var show = ActualWidth >= 1000;
+        PnlSettingsToc.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        ColSettingsToc.Width = show ? new GridLength(208) : new GridLength(0);
     }
 
     /// <summary>§2 responsive New card columns: ≥1280 px → form(360) ·
@@ -1550,8 +1690,7 @@ public partial class MainWindow : Window
                 $"idforge_{DateTime.Now:yyyyMMdd_HHmmss}{(i == 0 ? "" : $"_{i}")}.idbackup");
             i++;
         } while (File.Exists(path));
-        var info = _svc.BackupToFile(path,
-            includeCardImages: SetIncludeCards?.IsChecked != false);
+        var info = _svc.BackupToFile(path, includeCardImages: true);
         AppSettings.LastBackupAt = DateTime.Now;
         RefreshDataDependentUi();
         // FIX 2: file name only (never a bare "0 cards"); the count appears
@@ -1623,10 +1762,11 @@ public partial class MainWindow : Window
     /// refers to a folder, an "Open folder" link is offered instead of
     /// printing the path as text (FIX 2).</summary>
     private void ShowStatusMessage(string msg, bool isError = false, string? folderPath = null,
-        bool openSettings = false)
+        bool openSettings = false, bool checkIcon = false, TimeSpan? duration = null)
     {
         TxtStatusMsg.Text = msg;
         TxtStatusMsg.Foreground = (Brush)FindResource(isError ? "ErrorBrush" : "SuccessBrush");
+        TxtStatusMsgIcon.Visibility = checkIcon ? Visibility.Visible : Visibility.Collapsed;
         _statusMsgFolder = folderPath;
         BtnStatusMsgFolder.Visibility = folderPath != null ? Visibility.Visible : Visibility.Collapsed;
         BtnStatusMsgSettings.Visibility = openSettings ? Visibility.Visible : Visibility.Collapsed;
@@ -1635,7 +1775,7 @@ public partial class MainWindow : Window
         _statusMsgTimer?.Stop();
         if (!isError)
         {
-            _statusMsgTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+            _statusMsgTimer = new DispatcherTimer { Interval = duration ?? TimeSpan.FromSeconds(6) };
             _statusMsgTimer.Tick += (_, _) => { PnlStatusMsg.Visibility = Visibility.Collapsed; _statusMsgTimer!.Stop(); };
             _statusMsgTimer.Start();
         }
@@ -1662,18 +1802,125 @@ public partial class MainWindow : Window
 
     public void NavBackup_Click(object sender, RoutedEventArgs e) => BackupNowSafe();
 
-    private void Setting_Changed(object sender, RoutedEventArgs e)
+    // ---------------- settings page (parity plan §3–§5) ----------------
+
+    /// <summary>S15/S16: every change saves at once and the status bar shows
+    /// "Setting saved: &lt;name&gt; — On/Off" for 3 seconds.</summary>
+    private void ShowSettingSaved(string name, bool? onOff = null)
     {
-        if (!_shellReady) return;   // events can fire during InitializeComponent
-        if (SetConfirm.IsChecked != null) AppSettings.ConfirmBeforeIssue = SetConfirm.IsChecked == true;
-        if (SetPdf.IsChecked != null) AppSettings.IncludePdf = SetPdf.IsChecked == true;
-        if (SetContract.SelectedItem is string c) AppSettings.DefaultContract = c;
-        if (SetBg.SelectedItem is ComboBoxItem bg && bg.Tag is string tag) AppSettings.DefaultBgMode = tag;
-        UpdateOutputLine();
-        TxtSettingsStatus.Text = "Setting saved";
-        var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        t.Tick += (_, _) => { TxtSettingsStatus.Text = ""; t.Stop(); };
-        t.Start();
+        var state = onOff.HasValue ? (onOff.Value ? " — On" : " — Off") : "";
+        ShowStatusMessage($"Setting saved: {name}{state}", checkIcon: true,
+            duration: TimeSpan.FromSeconds(3));
+    }
+
+    private void SettingSwitch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_shellReady || sender is not ToggleButton tb) return;
+        switch (tb.Name)
+        {
+            case "SetConfirmSwitch":
+                AppSettings.ConfirmBeforeIssue = tb.IsChecked == true;
+                ShowSettingSaved("Ask me to confirm before issuing a card", tb.IsChecked == true);
+                break;
+            case "SetPdfSwitch":
+                AppSettings.IncludePdf = tb.IsChecked == true;
+                UpdateOutputLine();
+                ShowSettingSaved("Also save a PDF", tb.IsChecked == true);
+                break;
+        }
+    }
+
+    private void SettingCombo_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_shellReady) return;
+        switch (sender)
+        {
+            case ComboBox { Name: "SetContractCombo" } c
+                when c.SelectedItem is ComboBoxItem { Tag: string tag }:
+                AppSettings.DefaultContract = tag;
+                ShowSettingSaved("Contract type");
+                break;
+            case ComboBox { Name: "SetBgCombo" } c
+                when c.SelectedItem is ComboBoxItem { Tag: string tag }:
+                AppSettings.DefaultBgMode = tag;
+                ShowSettingSaved("Photo background");
+                break;
+            case DatePicker { Name: "DpSetPrintDate" } dp
+                when SetPrintDateCombo.SelectedIndex == 1:
+                if (dp.SelectedDate is DateTime d)
+                {
+                    AppSettings.DefaultPrintDate = DateOnly.FromDateTime(d).ToString("yyyy-MM-dd");
+                    ShowSettingSaved("Print date");
+                }
+                break;
+        }
+    }
+
+    private void PrintDateMode_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is not ComboBox c || c.Name != "SetPrintDateCombo") return;
+        var fixedMode = c.SelectedIndex == 1;
+        DpSetPrintDate.Visibility = fixedMode ? Visibility.Visible : Visibility.Collapsed;
+        if (!_shellReady) return;
+        if (!fixedMode)
+        {
+            AppSettings.DefaultPrintDate = "today";
+            ShowSettingSaved("Print date");
+        }
+        else if (DpSetPrintDate.SelectedDate == null)
+        {
+            DpSetPrintDate.SelectedDate = Validity.TodayInDhaka().ToDateTime(TimeOnly.MinValue);
+        }
+    }
+
+    /// <summary>Contents list (S2): scroll the matching section into view.</summary>
+    private void TocScroll_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string name } &&
+            FindName(name) is FrameworkElement target)
+        {
+            HighlightTocItem(name);
+            // BringIntoView only scrolls the minimum distance — a header that
+            // is already peeking at the viewport bottom wouldn't move. Align
+            // the section header to the top of the scroll area instead;
+            // ScrollToVerticalOffset clamps at ScrollableHeight for the last
+            // section.
+            if (SettingsScroll.Content is UIElement content)
+            {
+                var y = target.TranslatePoint(new Point(0, 0), content).Y;
+                SettingsScroll.ScrollToVerticalOffset(Math.Max(0, y - 12));
+            }
+        }
+    }
+
+    /// <summary>Plan §3.4.1 folder rules, shared by "Backup folder" and
+    /// "Save cards to": empty → default; typed path must exist and be
+    /// writable or the error line shows and the previous path stays.</summary>
+    private void FolderBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (!_shellReady || sender is not TextBox box) return;
+        var isBackup = box.Name == "TxtBackupFolderBox";
+        var fallback = isBackup ? AppSettings.DefaultBackupFolder : AppSettings.DefaultSaveFolder;
+        var errorLine = isBackup ? TxtBackupFolderError : TxtSaveFolderError;
+        var text = string.IsNullOrWhiteSpace(box.Text) ? fallback : box.Text.Trim();
+        box.Text = text;
+        errorLine.Visibility = Visibility.Collapsed;
+        if (!IsWritableDir(text))
+        {
+            // The field's own default may not exist yet — create it once.
+            if (text == fallback)
+            {
+                try { Directory.CreateDirectory(text); } catch { }
+            }
+            if (!IsWritableDir(text))
+            {
+                errorLine.Visibility = Visibility.Visible;
+                box.Text = isBackup ? AppSettings.BackupFolder : AppSettings.SaveFolder;
+                return;
+            }
+        }
+        if (isBackup) AppSettings.BackupFolder = text; else AppSettings.SaveFolder = text;
+        ShowSettingSaved(isBackup ? "Backup folder" : "Save cards to");
     }
 
     private void BrowseSaveFolder_Click(object sender, RoutedEventArgs e)
@@ -1686,8 +1933,34 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog(this) == true)
         {
             AppSettings.SaveFolder = dlg.FolderName;
-            TxtSaveFolder.Text = dlg.FolderName;
-            try { Directory.CreateDirectory(dlg.FolderName); } catch { }
+            TxtSaveFolderBox.Text = dlg.FolderName;
+            TxtSaveFolderError.Visibility = Visibility.Collapsed;
+            ShowSettingSaved("Save cards to");
+        }
+    }
+
+    private void OpenSaveFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dir = AppSettings.SaveFolder;
+        Directory.CreateDirectory(dir);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        { FileName = dir, UseShellExecute = true });
+    }
+
+    private void BrowseBackupFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "Choose the backup folder",
+            FolderName = AppSettings.BackupFolder
+        };
+        if (dlg.ShowDialog(this) == true)
+        {
+            AppSettings.BackupFolder = dlg.FolderName;
+            TxtBackupFolderBox.Text = dlg.FolderName;
+            TxtBackupFolderError.Visibility = Visibility.Collapsed;
+            RefreshBackupCard();
+            ShowSettingSaved("Backup folder");
         }
     }
 
@@ -1697,6 +1970,10 @@ public partial class MainWindow : Window
     /// be created (or written to) is the issue blocked BEFORE anything is
     /// written, with the reason in the status bar and an Open Settings link.
     /// </summary>
+    /// <summary>Test seam for the X16 blocked-folder dialog: invoked with
+    /// (owner, folder, reason); return true = "Open Settings" chosen.</summary>
+    internal static Func<Window, string, string?, bool>? IssueOutputBlockedOverride;
+
     internal bool EnsureIssueOutputFolder(Window owner)
     {
         var dir = AppSettings.SaveFolder;
@@ -1709,9 +1986,30 @@ public partial class MainWindow : Window
             reason = "the folder is not writable";
         }
         catch (Exception ex) { reason = ex.Message; }
-        ShowStatusMessage(
-            $"Cannot save cards to {dir}: {reason}.",
-            isError: true, openSettings: true);
+        // X16/§4.4: blocked dialog — Cancel, or Open Settings (default).
+        // Test seam: override returns true when the operator picked
+        // "Open Settings" (navigates there), false on Cancel.
+        if (IssueOutputBlockedOverride?.Invoke(owner, dir, reason) is { } ov)
+        {
+            if (ov) ShowArea("settings");
+            return false;   // issue stays blocked either way
+        }
+        var dlg = new IDForge.Dialogs.AppDialog
+        {
+            // Owner requires a previously-shown window (tests pass unshown ones).
+            Owner = owner.IsLoaded ? owner : null,
+            Title = "Card folder",
+            Heading = $"Cards can't be saved to {dir}",
+            Sentence = reason
+        };
+        dlg.SetBodyText("Choose a different folder in Settings, or cancel.");
+        dlg.AddButton(Messages.CancelLabel, isCancel: true);
+        dlg.AddButton(Messages.OutputFolderMissingConfirm, isDefault: true, onClick: () =>
+        {
+            dlg.CloseWith(true);
+            ShowArea("settings");
+        });
+        dlg.ShowDialog();
         return false;
     }
 
@@ -1840,16 +2138,25 @@ public partial class MainWindow : Window
         // ContentControl.Content cannot adopt a visual that still has a
         // visual parent — detach PageNewCard from PagesHost first.
         PagesHost.Children.Remove(PageNewCard);
-        popup.Content = PageNewCard;   // reparents the whole New card page
+        _popupEmployee = emp;
+        _popupMode = reissue ? "reissue" : "edit";
+        _popupDirty = false;
+        popup.Content = BuildPopupChrome(popup, emp, reissue);
         LoadEmployeeIntoNewCard(emp,
             printDate: reissue ? Validity.TodayInDhaka() : (DateOnly?)null);
+        _popupDirty = false;   // prefill fires change events — not user edits
         if (PopupShowOverride?.Invoke(popup) != true)
             popup.ShowDialog();
     }
 
     private void PopupKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape) { _popupWindow?.Close(); e.Handled = true; return; }
+        if (e.Key == Key.Escape)
+        {
+            if (_popupWindow != null) PopupCancel(_popupWindow);
+            else _popupWindow?.Close();
+            e.Handled = true; return;
+        }
         // Enter issues — but only from a text field/radio, never from a Button
         // (which would double-fire its own Click) or an open dropdown.
         var fe = Keyboard.FocusedElement;
@@ -1865,14 +2172,146 @@ public partial class MainWindow : Window
 
     /// <summary>Returns PageNewCard to the page host and restores the draft
     /// the operator had before the popup opened.</summary>
+    /// <summary>
+    /// §2 popup chrome: accent banner + bottom action bar. "edit" mode gets
+    /// Save changes / Re-issue / Cancel; "reissue" mode gets
+    /// Update record / Re-issue card / Cancel. The form itself stays the
+    /// same PageNewCard layout.
+    /// </summary>
+    private FrameworkElement BuildPopupChrome(Window popup, Employee emp, bool reissue)
+    {
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var banner = new Border
+        {
+            Background = (Brush)FindResource("AccentBrush"),
+            Padding = new Thickness(16, 10, 16, 10)
+        };
+        banner.Child = new TextBlock
+        {
+            FontSize = 13,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)FindResource("AccentTextBrush"),
+            Text = reissue
+                ? "The printed card doesn't match this record. Re-issue to print a corrected card."
+                : "Details updated — the printed card shows old details until re-issued."
+        };
+        Grid.SetRow(banner, 0);
+        root.Children.Add(banner);
+
+        Grid.SetRow(PageNewCard, 1);
+        root.Children.Add(PageNewCard);
+
+        var bar = new Border
+        {
+            Background = (Brush)FindResource("PanelLightBrush"),
+            BorderBrush = (Brush)FindResource("BorderBrush"),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(16, 10, 16, 10)
+        };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right };
+        if (reissue)
+        {
+            buttons.Children.Add(MakePopupButton("Update record",
+                onClick: () => PopupUpdateRecord(popup)));
+            buttons.Children.Add(MakePopupButton("Re-issue card", primary: true,
+                onClick: () => Save_Click(this, null!)));
+        }
+        else
+        {
+            buttons.Children.Add(MakePopupButton("Re-issue",
+                onClick: () =>
+                {
+                    // Switch to re-issue mode: reload with today's print date.
+                    var issue = _svc?.Store.LatestIssue(emp.Id);
+                    if (issue != null) PopupReissue(popup, emp, issue);
+                }));
+            buttons.Children.Add(MakePopupButton("Save changes", primary: true,
+                onClick: () => PopupUpdateRecord(popup)));
+        }
+        buttons.Children.Add(MakePopupButton("Cancel", onClick: () => PopupCancel(popup)));
+        bar.Child = buttons;
+        Grid.SetRow(bar, 2);
+        root.Children.Add(bar);
+        return root;
+    }
+
+    private Button MakePopupButton(string text, bool primary = false,
+        Action? onClick = null)
+    {
+        var b = new Button
+        {
+            Content = text, Height = 34, MinWidth = 110, Margin = new Thickness(0, 0, 8, 0),
+            Padding = new Thickness(14, 0, 14, 0),
+            Style = (Style)FindResource(primary ? "PrimaryButton" : "SecondaryButton")
+        };
+        if (onClick != null) b.Click += (_, _) => onClick();
+        return b;
+    }
+
+    /// <summary>§2.2/2.3: details only — no re-issue. Saves via EditRecord.</summary>
+    private void PopupUpdateRecord(Window popup)
+    {
+        var emp = _popupEmployee;
+        if (emp == null || _svc == null) { popup.Close(); return; }
+        try
+        {
+            var (name, blood, position, uid, contract, printDate) = GetForm();
+            _svc.EditRecord(emp, name, blood, position, contract, printDate,
+                uidChanged: false);
+            popup.Close();   // PopupClosed refreshes the records list
+        }
+        catch (Exception ex)
+        {
+            IDForge.Dialogs.AppDialog.Error(this, "Update record",
+                "Couldn't save the record", ex.Message);
+        }
+    }
+
+    /// <summary>Edit mode → re-issue mode: reload the form as a re-issue.</summary>
+    private void PopupReissue(Window popup, Employee emp, CardIssue issue)
+    {
+        _popupMode = "reissue";
+        LoadEmployeeIntoNewCard(emp, printDate: Validity.TodayInDhaka());
+        _popupDirty = false;
+        // Rebuild chrome with reissue buttons — detach the page from the old
+        // chrome Grid first or the re-add throws.
+        if (PageNewCard.Parent is Panel oldChrome)
+            oldChrome.Children.Remove(PageNewCard);
+        popup.Content = BuildPopupChrome(popup, emp, reissue: true);
+    }
+
+    /// <summary>Cancel with unsaved changes prompts "Discard changes?" (§2.3).</summary>
+    private void PopupCancel(Window popup)
+    {
+        if (_popupDirty && _popupMode != null &&
+            !IDForge.Dialogs.AppDialog.Confirm(this, "Discard changes",
+                "Discard changes?",
+                "The details you changed won't be saved. The printed card is not affected.",
+                "Discard", destructive: true, cancelText: "Keep editing"))
+            return;
+        popup.Close();
+    }
+
     private void PopupClosed(object? sender, EventArgs e)
     {
         var popup = _popupWindow;
         _popupWindow = null;
+        _popupEmployee = null;
+        _popupMode = null;
+        _popupDirty = false;
         if (popup == null) return;
         popup.PreviewKeyDown -= PopupKeyDown;
         popup.Closed -= PopupClosed;
         popup.Content = null;
+        // §2 chrome: PageNewCard may still be parented to the chrome Grid —
+        // detach it before reinserting under PagesHost.
+        if (PageNewCard.Parent is Panel chrome && !ReferenceEquals(chrome, PagesHost))
+            chrome.Children.Remove(PageNewCard);
         if (PageNewCard.Parent != PagesHost)
             PagesHost.Children.Insert(0, PageNewCard);
         PageNewCard.Visibility = Visibility.Collapsed;
@@ -2254,23 +2693,24 @@ public partial class MainWindow : Window
     }
 
     private void PageRecords_SizeChanged(object sender, SizeChangedEventArgs e)
+        => UpdateRecordsBodyHeight();
+
+    private void UpdateRecordsBodyHeight()
     {
         // The detail pane's action row is pinned to the bottom of the visible
         // page: give the body at least the ScrollViewer's viewport height so
         // the * row absorbs the slack instead of the pane collapsing, and cap
         // the grid+pane row at the remaining viewport height so a large record
         // set scrolls inside the DataGrid instead of stretching the page.
-        if (PnlRecordsBody != null)
-        {
-            var vh = PageRecords.ViewportHeight;
-            PnlRecordsBody.MinHeight = vh;
-            var headers = PnlRecordsBody.RowDefinitions.Count > 1
-                ? PnlRecordsBody.RowDefinitions[0].ActualHeight
-                + PnlRecordsBody.RowDefinitions[1].ActualHeight
-                : 0;
-            if (GridRecordsBody != null)
-                GridRecordsBody.MaxHeight = Math.Max(200, vh - headers - 8);
-        }
+        if (PnlRecordsBody == null || PageRecords == null) return;
+        var vh = PageRecords.ViewportHeight;
+        PnlRecordsBody.MinHeight = vh;
+        var headers = PnlRecordsBody.RowDefinitions.Count > 1
+            ? PnlRecordsBody.RowDefinitions[0].ActualHeight
+            + PnlRecordsBody.RowDefinitions[1].ActualHeight
+            : 0;
+        if (GridRecordsBody != null)
+            GridRecordsBody.MaxHeight = Math.Max(200, vh - headers - 8);
     }
 
     private void Record_Selected(object sender, SelectionChangedEventArgs e)
@@ -2553,17 +2993,20 @@ public partial class MainWindow : Window
 
     internal Window BuildAboutDialog()
     {
+        // §4.5/X4: version number only — no company name, no support line.
+        // Shows the real data folder and the records count.
         var version = AppInfo.Version;
+        var records = _svc?.Store.AllEmployees().Count ?? 0;
         var dlg = new IDForge.Dialogs.AppDialog
         {
-            Owner = this, Title = "About IDForge", Heading = "IDForge",
-            Width = 420
+            Owner = this, Title = "IDForge", Heading = $"IDForge {version}",
+            Width = 440
         };
         dlg.SetBodyText(
-            $"Version {version} · built {DateTime.Now:dd/MM/yyyy}\n\n" +
-            $"{AppInfo.CreatorName}\n\n" +
-            $"Data folder: {AppPaths.DataDir}\n\n" +
-            "Creates staff ID cards. Works fully offline — no data leaves this PC.");
+            $"Data folder: {AppPaths.DataDir}\n" +
+            $"Records: {records:N0}\n\n" +
+            "Works fully offline — no data leaves this PC.");
+        dlg.AddButton("Keyboard shortcuts", () => ShowHelp());
         dlg.AddButton("Close", isDefault: true, isCancel: true);
         return dlg;
     }
@@ -2665,26 +3108,12 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog() != true) return;
         var p = (RecordEditDialogState)dlg.Tag!;
 
-        var newUid = Core.Uid.Normalize(p.Uid) ?? p.Uid.Trim();
-        if (!Core.Uid.IsValid(newUid))
-        { IDForge.Dialogs.AppDialog.Error(this, "Edit record", "Invalid Employee ID",
-            $"UID must be {Core.Uid.MinLength}-{Core.Uid.MaxLength} letters or digits."); return; }
-        bool uidChanged = !string.Equals(newUid, emp.Uid, StringComparison.OrdinalIgnoreCase);
-        if (uidChanged)
-        {
-            if (!IDForge.Dialogs.AppDialog.Confirm(this, "Edit record",
-                    $"Change Employee ID from {emp.Uid} to {newUid}?", "",
-                    "Change", destructive: true)) return;
-            var dup = _svc.Store.FindEmployeeByUid(newUid);
-            if (dup != null && dup.Id != emp.Id)
-            { IDForge.Dialogs.AppDialog.Error(this, "Duplicate Employee ID",
-                Messages.DuplicateUidHeading, Messages.DuplicateUidBody(newUid, dup.Name)); return; }
-            emp.Uid = newUid;
-        }
+        // X1/§9.5: details only — the Employee ID is locked in the dialog,
+        // so there is no UID-change path here.
         try
         {
             var newIssue = _svc.EditRecord(emp, p.Name.Trim(), p.Blood, p.Position,
-                p.Contract, p.PrintDate, uidChanged);
+                p.Contract, p.PrintDate, uidChanged: false);
             // J-E: the saved card image is unchanged — banner prompts re-issue.
             if (issue != null) NotifyRecordEdited(emp, issue.IssuedAt);
             else RefreshRecords();
@@ -2709,7 +3138,7 @@ public partial class MainWindow : Window
             Position = emp.Position, Contract = emp.ContractType,
             PrintDate = issue?.PrintDate ?? Validity.TodayInDhaka()
         };
-        var txtUid = new TextBox { Text = state.Uid, Width = 200 };
+        var txtUid = new TextBox { Text = state.Uid, Width = 200, IsReadOnly = true };
         var txtName = new TextBox { Text = state.Name, Width = 200 };
         var cmbBlood = new ComboBox { Width = 200, ItemsSource = Config.BloodGroups, SelectedItem = state.Blood };
         var cmbPos = new ComboBox { Width = 200, ItemsSource = Config.Positions, SelectedItem = state.Position };
@@ -2744,6 +3173,12 @@ public partial class MainWindow : Window
         });
         form.Children.Add(new TextBlock { Text = "Employee ID" });
         form.Children.Add(txtUid);
+        form.Children.Add(new TextBlock
+        {
+            Text = "🔒  Can't be changed after issue",
+            FontSize = 11, Margin = new Thickness(0, 4, 0, 0),
+            Foreground = (Brush)dlg.FindResource("MutedBrush")
+        });
         form.Children.Add(new TextBlock { Text = "Full name", Margin = new Thickness(0,8,0,0) });
         form.Children.Add(txtName);
         form.Children.Add(new TextBlock { Text = "Blood group", Margin = new Thickness(0,8,0,0) });
@@ -2755,6 +3190,19 @@ public partial class MainWindow : Window
         form.Children.Add(new TextBlock { Text = "Print date", Margin = new Thickness(0,8,0,0) });
         form.Children.Add(dp);
         form.Children.Add(validLabel);
+        form.Children.Add(new Border
+        {
+            Margin = new Thickness(0, 14, 0, 0), Padding = new Thickness(10),
+            CornerRadius = new CornerRadius(6),
+            Background = (Brush)dlg.FindResource("AccentBrush"),
+            Child = new TextBlock
+            {
+                Text = "The printed card shows the old details. Re-issue to print a corrected card.",
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = (Brush)dlg.FindResource("AccentTextBrush")
+            }
+        });
         dlg.SetBody(form);
         var saveBtn = dlg.AddButton("Save changes", isDefault: true);
         dlg.AddButton(Messages.CancelLabel, isCancel: true);
@@ -2787,7 +3235,8 @@ public partial class MainWindow : Window
             : IDForge.Dialogs.AppDialog.Confirm(this, "Delete record",
                 Messages.DeleteRecordHeading(emp.Name),
                 Messages.DeleteRecordBody(deletedOn, purgeOn),
-                "Delete", destructive: true)
+                "Delete", destructive: true, cancelText: "Keep record",
+                confirmStyle: (Style)FindResource("DestructiveOutlineButton"))
               ? MessageBoxResult.Yes : MessageBoxResult.No;
         if (r != MessageBoxResult.Yes) return;
         _svc.Store.SoftDeleteEmployee(emp.Id);
@@ -2919,7 +3368,7 @@ public partial class MainWindow : Window
             path += IDForge.Core.Backup.IdBackup.Extension;
         try
         {
-            var info = _svc.BackupToFile(path, SetIncludeCards.IsChecked == true);
+            var info = _svc.BackupToFile(path, includeCardImages: true);
             AppSettings.LastBackupAt = DateTime.Now;
             RefreshDataDependentUi();
             // FIX 2: action results go to the transient status-bar message —
@@ -2933,7 +3382,8 @@ public partial class MainWindow : Window
         { IDForge.Dialogs.AppDialog.Error(this, "Back up", "Backup failed", ex.Message); }
     }
 
-    private void BackupToFile_Click(object sender, RoutedEventArgs e) => BackupToFileCore();
+    private void BackupAs_Click(object sender, RoutedEventArgs e) => BackupToFileCore();
+    private void BackupNowSettings_Click(object sender, RoutedEventArgs e) => BackupNowSafe();
 
     internal void RestoreFromFileCore()
     {
@@ -2964,27 +3414,20 @@ public partial class MainWindow : Window
             RefreshBatchDerived();
             RefreshDataDependentUi();
         }
+        catch (InvalidDataException ex) when (ex.Message.Contains("incomplete"))
+        {
+            // X15: restore refusal — list what is missing, nothing changed.
+            var dlg = new IDForge.Dialogs.AppDialog
+            {
+                Owner = this, Title = "Restore backup",
+                Heading = "This backup can't be restored"
+            };
+            dlg.SetBodyText(ex.Message);
+            dlg.AddButton("OK", isDefault: true, isCancel: true);
+            dlg.ShowDialog();
+        }
         catch (Exception ex)
         { IDForge.Dialogs.AppDialog.Error(this, "Restore", "Restore failed", ex.Message); }
-    }
-
-    private void RestoreFromFile_Click(object sender, RoutedEventArgs e) => RestoreFromFileCore();
-
-    private void OpenBackupFolder_Click(object sender, RoutedEventArgs e)
-    {
-        var dir = _svc.BackupDir;
-        Directory.CreateDirectory(dir);
-        if (OpenBackupDirAction != null) { OpenBackupDirAction(dir); return; }
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-        { FileName = dir, UseShellExecute = true });
-    }
-
-    /// <summary>Settings backup panel: folder path, file count, total size.</summary>
-    private void UpdateBackupStorageInfo()
-    {
-        if (TxtBackupStorage == null) return;
-        var (dir, count, bytes) = _svc.BackupStorageStats();
-        TxtBackupStorage.Text = $"Folder: {dir} — {count} file{(count == 1 ? "" : "s")}, {bytes / 1048576.0:F1} MB";
     }
 
     /// <summary>FIX 4: lists every backup file the cleanup would delete
@@ -3000,21 +3443,51 @@ public partial class MainWindow : Window
             return;
         }
         var freed = delete.Sum(f => f.Bytes);
-        var lines = delete
+        // X17/§9.9: file list with name/size/date columns + total freed.
+        var list = new ListView { MaxHeight = 220, Margin = new Thickness(0, 8, 0, 0) };
+        list.View = new GridView();
+        ((GridView)list.View).Columns.Add(new GridViewColumn
+        { Header = "File", DisplayMemberBinding = new Binding("Name"), Width = 190 });
+        ((GridView)list.View).Columns.Add(new GridViewColumn
+        { Header = "Size", DisplayMemberBinding = new Binding("SizeLabel"), Width = 70 });
+        ((GridView)list.View).Columns.Add(new GridViewColumn
+        { Header = "Date", DisplayMemberBinding = new Binding("DateLabel"), Width = 90 });
+        list.ItemsSource = delete
             .OrderByDescending(f => f.Modified)
-            .Select(f => $"{f.Modified:dd/MM/yyyy HH:mm}  {f.Bytes / 1024.0,8:F0} KB  {f.Name}")
-            .ToList();
-        if (lines.Count > 40) lines = lines.Take(40).ToList();
-        var body = $"These {delete.Count} file{(delete.Count == 1 ? "" : "s")} " +
-            $"({freed / 1048576.0:F1} MB) will be permanently deleted.\n" +
-            $"The newest {keep.Count} full backup{(keep.Count == 1 ? "" : "s")} are kept.\n\n" +
-            string.Join("\n", lines) +
-            (delete.Count > 40 ? $"\n… and {delete.Count - 40} more" : "");
-        var ok = IDForge.Dialogs.AppDialog.Confirm(this, "Delete old backups",
-            "Delete old backup files?", body, "Delete", destructive: true);
+            .Select(f => new
+            {
+                f.Name,
+                SizeLabel = f.Bytes >= 1048576 ? $"{f.Bytes / 1048576.0:F1} MB" : $"{f.Bytes / 1024.0:F0} KB",
+                DateLabel = f.Modified.ToString("dd/MM/yyyy")
+            }).ToList();
+        var body = new StackPanel();
+        body.Children.Add(new TextBlock
+        {
+            Text = $"These {delete.Count} file{(delete.Count == 1 ? "" : "s")} " +
+                   $"({freed / 1048576.0:F1} MB) will be permanently deleted.",
+            TextWrapping = TextWrapping.Wrap
+        });
+        body.Children.Add(list);
+        body.Children.Add(new TextBlock
+        {
+            Text = "The newest 3 full backups are kept.",
+            FontSize = 12, Margin = new Thickness(0, 8, 0, 0),
+            Foreground = (Brush)FindResource("MutedBrush")
+        });
+        var dlgDel = new IDForge.Dialogs.AppDialog
+        {
+            Owner = this, Title = "Delete old backups",
+            Heading = $"Delete {delete.Count} old backup file{(delete.Count == 1 ? "" : "s")}?"
+        };
+        dlgDel.SetBody(body);
+        dlgDel.AddButton(Messages.CancelLabel, isCancel: true, isDefault: true);
+        var delBtn = dlgDel.AddButton("Delete", () => dlgDel.CloseWith(true),
+            style: (Style)FindResource("DestructiveOutlineButton"));
+        dlgDel.ShowDialog();
+        var ok = dlgDel.Result is true;
         if (!ok) return;
         var n = _svc.DeleteOldBackups();
-        UpdateBackupStorageInfo();
+        RefreshBackupCard();
         ShowStatusMessage($"Deleted {n} old backup file{(n == 1 ? "" : "s")} — freed {freed / 1048576.0:F1} MB",
             folderPath: _svc.BackupDir);
     }
@@ -4185,6 +4658,17 @@ public partial class MainWindow : Window
         _svc.Store.LogAudit(emp.Id, "replace", $"Replaced saved details on issue (uid {emp.Uid}): {detail}");
     }
 
+    /// <summary>Shows the §9.3 issue-batch dialog modally; test seam keeps the
+    /// override path above. Returns true when the operator confirmed.</summary>
+    private bool ShowIssueBatchDialog(Window owner, int total, int newCount,
+        int reissueCount, List<string> reissueNames)
+    {
+        var dlg = new IDForge.Dialogs.IssueBatchDialog(
+            BatchDisplayName, total, newCount, reissueCount, reissueNames)
+        { Owner = owner.IsLoaded ? owner : null };
+        return dlg.ShowDialog() == true;
+    }
+
     private async void BtnIssueBatch_Click(object sender, RoutedEventArgs e)
         => await IssueApprovedRowsAsync();
 
@@ -4198,17 +4682,17 @@ public partial class MainWindow : Window
         var targets = IssueBatchTargets();
         if (targets.Count == 0 || _batchIssuing) return;
         var dlgOwner = dialogOwner ?? this;
-        var list = string.Join("\n", targets.Take(8).Select(r =>
-            $"• {(string.IsNullOrWhiteSpace(r.Name) ? r.Uid : $"{r.Name} ({r.Uid})")}"))
-            + (targets.Count > 8 ? $"\n… and {targets.Count - 8} more" : "");
+        // §4.1/§9.3 (X10): counts + mandatory re-issue tick when present.
+        var reissueRows = targets.Where(r =>
+            r.CardType is "Re-issue" or "Replace on issue").ToList();
+        var reissueNames = reissueRows.Select(r =>
+            $"• {(string.IsNullOrWhiteSpace(r.Name) ? r.Uid : $"{r.Name} ({r.Uid})")}").ToList();
         var confirmed = BatchIssueConfirmOverride?.Invoke(dlgOwner, "Issue batch",
             $"Issue {targets.Count} card{(targets.Count == 1 ? "" : "s")} at once?",
-            $"Approved rows will be issued:\n{list}\n\nRows that fail stay in the batch as Failed.",
+            $"Approved rows will be issued.\nRows that fail stay in the batch as Failed.",
             "Issue batch")
-            ?? IDForge.Dialogs.AppDialog.Confirm(dlgOwner, "Issue batch",
-                $"Issue {targets.Count} card{(targets.Count == 1 ? "" : "s")} at once?",
-                $"Approved rows will be issued:\n{list}\n\nRows that fail stay in the batch as Failed.",
-                "Issue batch");
+            ?? ShowIssueBatchDialog(dlgOwner, targets.Count,
+                targets.Count - reissueRows.Count, reissueRows.Count, reissueNames);
         if (!confirmed) return;
         if (!EnsureIssueOutputFolder(dlgOwner)) return;
 
@@ -4290,15 +4774,58 @@ public partial class MainWindow : Window
                       string.Join("\n", failures.Take(10)));
             return;
         }
-        if (failures.Count == 0)
-            IDForge.Dialogs.AppDialog.Info(dlgOwner, "Batch issued",
-                $"Issued {issued} card{(issued == 1 ? "" : "s")}.",
-                "All approved rows were issued.");
+        // §4.1 batch issued result: "<n> cards issued, <m> not issued" with
+        // per-card reasons + Open folder / Close / Fix buttons.
+        var dlgRes = new IDForge.Dialogs.AppDialog
+        {
+            Owner = dlgOwner, Title = "Batch issued",
+            Heading = failures.Count == 0
+                ? $"{issued} card{(issued == 1 ? "" : "s")} issued"
+                : $"{issued} card{(issued == 1 ? "" : "s")} issued, {failures.Count} not issued"
+        };
+        var bodyPanel = new StackPanel();
+        if (failures.Count > 0)
+        {
+            bodyPanel.Children.Add(new TextBlock
+            {
+                Text = string.Join("\n", failures.Take(10)) +
+                       (failures.Count > 10 ? $"\n… and {failures.Count - 10} more" : ""),
+                TextWrapping = TextWrapping.Wrap, FontSize = 12
+            });
+        }
         else
-            IDForge.Dialogs.AppDialog.Info(dlgOwner, "Batch issued",
-                $"Issued {issued} of {targets.Count} card{(targets.Count == 1 ? "" : "s")}.",
-                string.Join("\n", failures.Take(10)) +
-                (failures.Count > 10 ? $"\n… and {failures.Count - 10} more" : ""));
+        {
+            bodyPanel.Children.Add(new TextBlock
+            {
+                Text = $"All {issued} approved row{(issued == 1 ? "" : "s")} issued.",
+                FontSize = 12
+            });
+        }
+        dlgRes.SetBody(bodyPanel);
+        dlgRes.AddButton("Open folder", onClick: () =>
+        {
+            try
+            {
+                var dir = AppSettings.SaveFolder;
+                Directory.CreateDirectory(dir);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                { FileName = dir, UseShellExecute = true });
+            }
+            catch { }
+            dlgRes.CloseWith();
+        });
+        if (failures.Count > 0)
+        {
+            dlgRes.AddButton($"Fix {failures.Count} card{(failures.Count == 1 ? "" : "s")}",
+                onClick: () =>
+                {
+                    dlgRes.CloseWith();
+                    if (_area == "batch" && ChkFilterAttention != null)
+                        ChkFilterAttention.IsChecked = true;
+                });
+        }
+        dlgRes.AddButton("Close", isDefault: true, isCancel: true);
+        dlgRes.ShowDialog();
     }
 
     // ---- process photos stage (no approval, no issuing) ----

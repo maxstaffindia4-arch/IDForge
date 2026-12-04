@@ -1298,8 +1298,9 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <WrapPanel x:Name="PnlBatchButtons" Grid.Row="0" Grid.Column="0"
-                                   VerticalAlignment="Center">
+                                   VerticalAlignment="Center" Margin="0,0,0,-6">
                             <Button x:Name="BtnAddRow" Style="{StaticResource ToolButton}"
+                                    Margin="0,0,0,6"
                                     Click="BatchAddRow_Click" ToolTip="Add row (Ctrl+N)">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xF067;" FontFamily="{StaticResource IconFont}"
@@ -1311,7 +1312,7 @@
                                 </StackPanel>
                             </Button>
                             <Button x:Name="BtnDupRow" Style="{StaticResource ToolButton}"
-                                    Click="BatchDupRow_Click" Margin="6,0,0,0" ToolTip="Duplicate (Ctrl+D)">
+                                    Click="BatchDupRow_Click" Margin="6,0,0,6" ToolTip="Duplicate (Ctrl+D)">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="Duplicate" VerticalAlignment="Center"/>
                                     <TextBlock Text="Ctrl+D" FontSize="10" VerticalAlignment="Center"
@@ -1319,7 +1320,7 @@
                                 </StackPanel>
                             </Button>
                             <Button x:Name="BtnPasteRows" Style="{StaticResource ToolButton}"
-                                    Click="BatchPaste_Click" Margin="6,0,0,0"
+                                    Click="BatchPaste_Click" Margin="6,0,0,6"
                                     ToolTip="Paste tab or comma separated rows from Excel/CSV (Ctrl+V)">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="Paste from Excel" VerticalAlignment="Center"/>
@@ -1327,15 +1328,16 @@
                                                Foreground="{StaticResource MutedBrush}" Margin="6,0,0,0"/>
                                 </StackPanel>
                             </Button>
-                            <Border Width="1" Height="20" Margin="10,0" VerticalAlignment="Center"
+                            <Border Width="1" Height="20" Margin="10,0,10,6" VerticalAlignment="Center"
                                     Background="{StaticResource BorderBrush}"/>
                             <Button x:Name="BtnImportCsv" Style="{StaticResource ToolButton}"
-                                    Click="BatchImport_Click" Margin="0,0,6,0">Import CSV…</Button>
+                                    Click="BatchImport_Click" Margin="0,0,6,6">Import CSV…</Button>
                             <Button x:Name="BtnExportCsv" Style="{StaticResource ToolButton}"
-                                    Click="BatchExportCsv_Click">Export CSV…</Button>
-                            <Border Width="1" Height="20" Margin="10,0" VerticalAlignment="Center"
+                                    Click="BatchExportCsv_Click" Margin="0,0,0,6">Export CSV…</Button>
+                            <Border Width="1" Height="20" Margin="10,0,10,6" VerticalAlignment="Center"
                                     Background="{StaticResource BorderBrush}"/>
                             <Button x:Name="BtnPreparePhotos" Style="{StaticResource ToolButton}"
+                                    Margin="0,0,0,6"
                                     Click="StartBatch_Click"
                                     ToolTip="Runs background removal + auto-positioning. Nothing is approved or issued. (F5)">
                                 <StackPanel Orientation="Horizontal">
@@ -1347,7 +1349,7 @@
                                 </StackPanel>
                             </Button>
                             <Button x:Name="BtnRemoveSelected" Style="{StaticResource ToolButtonDanger}"
-                                    Click="BatchRemoveSelected_Click" Margin="6,0,0,0"
+                                    Click="BatchRemoveSelected_Click" Margin="6,0,0,6"
                                     ToolTip="Remove selected rows (Del)">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock x:Name="TxtRemoveLabel" Text="Remove selected"
@@ -1790,7 +1792,7 @@
                         </Grid>
                     </DataTemplate>
                 </ScrollViewer.Resources>
-                <Grid x:Name="PnlRecordsBody">
+                <Grid x:Name="PnlRecordsBody" VerticalAlignment="Stretch">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
@@ -1901,6 +1903,19 @@
                                                        Foreground="{StaticResource MutedBrush}"
                                                        Margin="0,0,10,0" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="1" Text="Deleted records"
+                                                       VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Button>
+                                    <Button Style="{StaticResource MenuItemButton}" Click="DeleteOldBackups_Click">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="&#xF1F8;"
+                                                       FontFamily="{StaticResource IconFont}" FontSize="12"
+                                                       Foreground="{StaticResource MutedBrush}"
+                                                       Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="Delete old backups…"
                                                        VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
@@ -2269,92 +2284,411 @@
                 </Grid>
                 </ScrollViewer>
 
-                <!-- ===== SETTINGS ===== -->
-                <ScrollViewer x:Name="PageSettings" Visibility="Collapsed"
-                              VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Auto">
-                    <StackPanel Margin="20,10,20,20" MaxWidth="720">
-                        <TextBlock Text="Settings" FontSize="20" FontWeight="SemiBold"/>
-                        <TextBlock Text="Issuing, saved files, and new-card defaults — changes save instantly"
-                                   FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,10"/>
+                <!-- ===== SETTINGS (parity plan §2) =====
+                     Body: contents list fixed left (208 px); sections scroll
+                     right, max width 720 px. -->
+                <Grid x:Name="PageSettings" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="ColSettingsToc" Width="208"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
 
-                        <GroupBox Header="Issuing" Margin="0,0,0,10">
-                            <StackPanel Margin="8">
-                                <CheckBox x:Name="SetConfirm" Content="Ask me to confirm before issuing a card"
-                                          Checked="Setting_Changed" Unchecked="Setting_Changed"/>
-                                <CheckBox IsChecked="True" IsEnabled="False" Margin="0,6,0,0"
-                                          Foreground="{StaticResource MutedBrush}"
-                                          Content="Always confirm re-issues"/>
-                                <TextBlock Text="Re-issues always ask for confirmation — this protects against issuing the wrong card twice."
-                                           FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="20,2,0,0"/>
-                            </StackPanel>
-                        </GroupBox>
-
-                        <GroupBox Header="Saved files" Margin="0,0,0,10">
-                            <StackPanel Margin="8">
-                                <CheckBox IsChecked="True" IsEnabled="False" Content="Card image (PNG) — always saved, 300 DPI"/>
-                                <CheckBox x:Name="SetPdf" Content="Also save a PDF" Margin="0,6,0,0"
-                                          Checked="Setting_Changed" Unchecked="Setting_Changed"/>
-                                <TextBlock Text="Save cards to" FontWeight="SemiBold" Margin="0,12,0,0"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                    <TextBox x:Name="TxtSaveFolder" IsReadOnly="True" Width="380"/>
-                                    <Button Content="Browse..." Margin="6,0,0,0" Click="BrowseSaveFolder_Click"/>
-                                </StackPanel>
-                                <TextBlock Text="Dates are shown as dd/MM/yyyy" FontSize="11"
-                                           Foreground="{StaticResource MutedBrush}" Margin="0,10,0,0"/>
-                            </StackPanel>
-                        </GroupBox>
-
-                        <GroupBox Header="New card defaults" Margin="0,0,0,10">
-                            <StackPanel Margin="8">
-                                <TextBlock Text="Contract type" Margin="0,0,0,2"/>
-                                <ComboBox x:Name="SetContract" Width="220" HorizontalAlignment="Left"
-                                          SelectionChanged="Setting_Changed"/>
-                                <TextBlock Text="Print date default" Margin="0,10,0,2"/>
-                                <ComboBox x:Name="SetPrintDate" Width="220" HorizontalAlignment="Left"
-                                          SelectionChanged="Setting_Changed">
-                                    <ComboBoxItem Content="Today"/>
-                                </ComboBox>
-                                <TextBlock Text="Photo background" Margin="0,10,0,2"/>
-                                <ComboBox x:Name="SetBg" Width="220" HorizontalAlignment="Left"
-                                          SelectionChanged="Setting_Changed">
-                                    <ComboBoxItem Content="Plain white" Tag="PlainWhite"/>
-                                    <ComboBoxItem Content="Model (complex background)" Tag="Model"/>
-                                    <ComboBoxItem Content="Keep as is" Tag="Keep"/>
-                                </ComboBox>
-                            </StackPanel>
-                        </GroupBox>
-                        <GroupBox Header="Backup and restore" Margin="0,0,0,10">
-                            <StackPanel Margin="8">
-                                <CheckBox x:Name="SetIncludeCards" Content="Include card images"
-                                          IsChecked="True" Margin="0,0,0,8"/>
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Content="Back up to file…" Click="BackupToFile_Click"/>
-                                    <Button Content="Restore from file…" Click="RestoreFromFile_Click" Margin="8,0,0,0"/>
-                                    <Button Content="Open backup folder" Click="OpenBackupFolder_Click" Margin="8,0,0,0"/>
-                                    <Button Content="Delete old backups…" Click="DeleteOldBackups_Click" Margin="8,0,0,0"/>
-                                </StackPanel>
-                                <TextBlock x:Name="TxtBackupStorage" FontSize="11"
+                    <!-- Contents list: shown at 1000 px and wider (S2) -->
+                    <Border x:Name="PnlSettingsToc" Grid.Column="0"
+                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0"
+                            Padding="12,20" VerticalAlignment="Stretch">
+                            <StackPanel>
+                                <TextBlock Text="ON THIS PAGE" FontSize="10" FontWeight="SemiBold"
                                            Foreground="{StaticResource MutedBrush}"
-                                           TextWrapping="Wrap" Margin="0,6,0,0"/>
-                                <TextBlock Text=".idbackup files contain the database, photos, and card images. Settings are not included."
-                                           FontSize="11" Foreground="{StaticResource MutedBrush}"
-                                           TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                           Margin="4,0,0,8"/>
+                                <Button Style="{StaticResource TocItemButton}"
+                                        Click="TocScroll_Click"
+                                        Tag="SecIssuing">
+                                    <TextBlock Text="Issuing"/>
+                                </Button>
+                                <Button Style="{StaticResource TocItemButton}"
+                                        Click="TocScroll_Click"
+                                        Tag="SecSavedFiles">
+                                    <TextBlock Text="Saved files"/>
+                                </Button>
+                                <Button Style="{StaticResource TocItemButton}"
+                                        Click="TocScroll_Click"
+                                        Tag="SecNewCardDefaults">
+                                    <TextBlock Text="New card defaults"/>
+                                </Button>
+                                <Button Style="{StaticResource TocItemButton}"
+                                        Click="TocScroll_Click"
+                                        Tag="SecBackup">
+                                    <TextBlock Text="Backup &amp; restore"/>
+                                </Button>
+                                <Button Style="{StaticResource TocItemButton}"
+                                        Click="TocScroll_Click"
+                                        Tag="SecDataProtection">
+                                    <TextBlock Text="Data protection"/>
+                                </Button>
                             </StackPanel>
-                        </GroupBox>
-                        <GroupBox Header="Danger zone" Margin="0,0,0,10">
-                            <StackPanel Margin="8">
-                                <TextBlock Text="Permanently deletes every employee, card, photo and batch. A full backup is saved first."
-                                           FontSize="11" Foreground="{StaticResource MutedBrush}"
-                                           TextWrapping="Wrap" Margin="0,0,0,8"/>
-                                <Button Content="Clear all data…" Style="{StaticResource DestructiveOutlineButton}"
-                                        Click="ClearAll_Click" HorizontalAlignment="Left"/>
-                            </StackPanel>
-                        </GroupBox>
-                        <TextBlock x:Name="TxtSettingsStatus" Text="" FontSize="11"
-                                   Foreground="{StaticResource SuccessBrush}"/>
-                    </StackPanel>
-                </ScrollViewer>
+                        </Border>
+
+                        <!-- Sections (scrolling column) -->
+                        <ScrollViewer x:Name="SettingsScroll" Grid.Column="1"
+                                      Padding="32,24"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel MaxWidth="720" HorizontalAlignment="Left">
+                            <TextBlock Text="Settings" FontSize="20" FontWeight="SemiBold"/>
+                            <TextBlock Text="Every setting lives here. Changes are saved as soon as you make them."
+                                       FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                       Margin="0,2,0,14" TextWrapping="Wrap"/>
+
+                            <!-- 3.1 Issuing -->
+                            <TextBlock x:Name="SecIssuing" Text="Issuing" FontSize="14" FontWeight="SemiBold"
+                                       Margin="0,0,0,8"/>
+                            <Border Background="{StaticResource WhiteBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                    CornerRadius="6">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Grid Margin="16,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Ask me to confirm before issuing a card"
+                                                       FontSize="13"/>
+                                            <TextBlock Text="Shows a summary before issuing — applies to every issue, including batch issuing."
+                                                       FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                                       TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <ToggleButton x:Name="SetConfirmSwitch" Grid.Column="1"
+                                                      Style="{StaticResource SettingSwitch}"
+                                                      IsChecked="{Binding Mode=OneWay}"
+                                                      VerticalAlignment="Center"
+                                                      AutomationProperties.Name="Ask me to confirm before issuing a card"
+                                                      Checked="SettingSwitch_Changed" Unchecked="SettingSwitch_Changed"/>
+                                    </Grid>
+                                    <Border Grid.Row="1" Height="1" Background="{StaticResource BorderBrush}"
+                                            Margin="16,0"/>
+                                    <Grid Grid.Row="2" Margin="16,12"
+                                          Background="{StaticResource PanelLightBrush}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="&#xF023;" FontFamily="{StaticResource IconFont}"
+                                                       FontSize="12" Foreground="{StaticResource MutedBrush}"
+                                                       VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Always confirm re-issues" FontSize="13"
+                                                           FontWeight="Medium"/>
+                                                <TextBlock Text="Re-issuing replaces an existing card, so IDForge always asks first. This can't be turned off."
+                                                           FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                                           TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <ToggleButton Grid.Column="1" Style="{StaticResource SettingSwitch}"
+                                                      IsChecked="True" IsEnabled="False"
+                                                      VerticalAlignment="Center"
+                                                      AutomationProperties.Name="Always confirm re-issues"/>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <!-- 3.2 Saved files -->
+                            <TextBlock x:Name="SecSavedFiles" Text="Saved files" FontSize="14"
+                                       FontWeight="SemiBold" Margin="0,20,0,8"/>
+                            <Border Background="{StaticResource WhiteBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                    CornerRadius="6">
+                                <StackPanel>
+                                    <Grid Margin="16,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="Card image (PNG)" FontSize="13"/>
+                                            <StackPanel Orientation="Horizontal" Margin="8,0,0,0">
+                                                <TextBlock Text="&#xF00C;" FontFamily="{StaticResource IconFont}"
+                                                           FontSize="10" Foreground="{StaticResource SuccessBrush}"
+                                                           VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                                <TextBlock Text="Always on · 300 DPI" FontSize="11"
+                                                           Foreground="{StaticResource MutedBrush}"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <ToggleButton Grid.Column="1" Style="{StaticResource SettingSwitch}"
+                                                      IsChecked="True" IsEnabled="False"
+                                                      VerticalAlignment="Center"
+                                                      AutomationProperties.Name="Card image (PNG)"/>
+                                    </Grid>
+                                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="16,0"/>
+                                    <Grid Margin="16,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Also save a PDF" FontSize="13"
+                                                   VerticalAlignment="Center"/>
+                                        <ToggleButton x:Name="SetPdfSwitch" Grid.Column="1"
+                                                      Style="{StaticResource SettingSwitch}"
+                                                      VerticalAlignment="Center"
+                                                      AutomationProperties.Name="Also save a PDF"
+                                                      Checked="SettingSwitch_Changed" Unchecked="SettingSwitch_Changed"/>
+                                    </Grid>
+                                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="16,0"/>
+                                    <StackPanel Margin="16,12">
+                                        <TextBlock Text="Save cards to" FontSize="13" Margin="0,0,0,6"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="TxtSaveFolderBox" Grid.Column="0"
+                                                     Height="30" VerticalContentAlignment="Center"
+                                                     AutomationProperties.Name="Save cards to"
+                                                     LostFocus="FolderBox_LostFocus"/>
+                                            <Button Grid.Column="1" Content="Browse" Height="30"
+                                                    Style="{StaticResource SecondaryButton}"
+                                                    Padding="12,0" Margin="8,0,0,0"
+                                                    Click="BrowseSaveFolder_Click"/>
+                                            <Button Grid.Column="2" Content="&#xF07C;" Height="30" Width="34"
+                                                    FontFamily="{StaticResource IconFont}" FontSize="13"
+                                                    Style="{StaticResource SecondaryButton}"
+                                                    Padding="0"
+                                                    HorizontalContentAlignment="Center"
+                                                    VerticalContentAlignment="Center"
+                                                    Margin="6,0,0,0" ToolTip="Open folder"
+                                                    Click="OpenSaveFolder_Click"/>
+                                        </Grid>
+                                        <TextBlock x:Name="TxtSaveFolderError" Text="This folder can't be used. Choose another."
+                                                   FontSize="11" Foreground="{StaticResource ErrorBrush}"
+                                                   Visibility="Collapsed" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="16,0"/>
+                                    <StackPanel Margin="16,12">
+                                        <TextBlock Text="File names" FontSize="13" Margin="0,0,0,4"/>
+                                        <TextBlock Text="Amara-Okafor_40281937_12-06-2025.png"
+                                                   FontFamily="{StaticResource MonoFontFamily}" FontSize="12"
+                                                   Foreground="{StaticResource SecondaryTextBrush}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 3.3 New card defaults -->
+                            <TextBlock x:Name="SecNewCardDefaults" Text="New card defaults" FontSize="14"
+                                       FontWeight="SemiBold" Margin="0,20,0,8"/>
+                            <Border Background="{StaticResource WhiteBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                    CornerRadius="6">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Border Grid.Column="1" Grid.RowSpan="2" Width="1"
+                                            Background="{StaticResource BorderBrush}"
+                                            Margin="0,12" HorizontalAlignment="Left"/>
+                                    <Border Grid.Row="1" Grid.ColumnSpan="2" Height="1"
+                                            Background="{StaticResource BorderBrush}" Margin="16,0"/>
+                                    <StackPanel Grid.Row="0" Grid.Column="0" Margin="16,12">
+                                        <TextBlock Text="Contract type" FontSize="13" Margin="0,0,0,6"/>
+                                        <ComboBox x:Name="SetContractCombo"
+                                                  AutomationProperties.Name="Contract type"
+                                                  SelectionChanged="SettingCombo_Changed">
+                                            <ComboBoxItem Content="6 months contractual" Tag="Contractual"/>
+                                            <ComboBoxItem Content="1 year permanent" Tag="Permanent"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="0" Grid.Column="1" Margin="16,12">
+                                        <TextBlock Text="Print date" FontSize="13" Margin="0,0,0,6"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <ComboBox x:Name="SetPrintDateCombo" Width="180"
+                                                      AutomationProperties.Name="Print date"
+                                                      SelectionChanged="PrintDateMode_Changed">
+                                                <ComboBoxItem Content="Today's date" Tag="today"/>
+                                                <ComboBoxItem Content="Fixed date…" Tag="fixed"/>
+                                            </ComboBox>
+                                            <DatePicker x:Name="DpSetPrintDate" Width="130"
+                                                        Margin="8,0,0,0"
+                                                        SelectedDateChanged="SettingCombo_Changed"
+                                                        Visibility="Collapsed"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="16,12">
+                                        <TextBlock Text="Photo background" FontSize="13" Margin="0,0,0,6"/>
+                                        <ComboBox x:Name="SetBgCombo"
+                                                  AutomationProperties.Name="Photo background"
+                                                  SelectionChanged="SettingCombo_Changed">
+                                            <ComboBoxItem Content="Replace with plain white (recommended)" Tag="PlainWhite"/>
+                                            <ComboBoxItem Content="Replace with model (complex background)" Tag="Model"/>
+                                            <ComboBoxItem Content="Keep the original background" Tag="Keep"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="16,12">
+                                        <TextBlock Text="Date format" FontSize="13" Margin="0,0,0,6"/>
+                                        <Border Background="{StaticResource PanelLightBrush}" CornerRadius="4"
+                                                Padding="10,6">
+                                            <TextBlock Text="dd/MM/yyyy" FontSize="13"
+                                                       Foreground="{StaticResource SecondaryTextBrush}"/>
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- 3.4 Backup and restore -->
+                            <TextBlock x:Name="SecBackup" Text="Backup &amp; restore" FontSize="14"
+                                       FontWeight="SemiBold" Margin="0,20,0,8"/>
+                            <Border Background="{StaticResource WhiteBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                    CornerRadius="6" Padding="16">
+                                <StackPanel>
+                                    <!-- status card (S9 states) -->
+                                    <Border x:Name="BackupCard" CornerRadius="6" Padding="16"
+                                            BorderThickness="1">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border x:Name="BackupIconBadge" Width="40" Height="40"
+                                                    CornerRadius="20">
+                                                <TextBlock x:Name="TxtBackupIcon" Text="&#xF019;"
+                                                           FontFamily="{StaticResource IconFont}" FontSize="16"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0">
+                                                <TextBlock x:Name="TxtBackupHeadline" FontSize="13"
+                                                           FontWeight="SemiBold"/>
+                                                <TextBlock x:Name="TxtBackupDetail" FontSize="12"
+                                                           Foreground="{StaticResource MutedBrush}"
+                                                           TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                        VerticalAlignment="Center">
+                                                <Button x:Name="BtnBackupNow" Height="36"
+                                                        Style="{StaticResource PrimaryButton}"
+                                                        Padding="14,0" Margin="0,0,8,0"
+                                                        ToolTip="Ctrl+B" Click="BackupNowSettings_Click">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="Back up now" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="Ctrl+B" FontSize="11" FontWeight="Normal"
+                                                                   Foreground="#99FFFFFF" VerticalAlignment="Center"
+                                                                   Margin="8,1,0,0"/>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button x:Name="BtnBackupAs" Content="Save backup as…"
+                                                        Style="{StaticResource SecondaryButton}" Height="36"
+                                                        Padding="14,0" Click="BackupAs_Click"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <Border Height="1" Background="{StaticResource BorderBrush}"
+                                            Margin="0,12"/>
+                                    <StackPanel>
+                                        <TextBlock Text="Backup folder" FontSize="13" Margin="0,0,0,6"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="TxtBackupFolderBox" Grid.Column="0"
+                                                     Height="30" VerticalContentAlignment="Center"
+                                                     AutomationProperties.Name="Backup folder"
+                                                     LostFocus="FolderBox_LostFocus"/>
+                                            <Button Grid.Column="1" Content="Browse" Height="30"
+                                                    Style="{StaticResource SecondaryButton}"
+                                                    Padding="12,0" Margin="8,0,0,0"
+                                                    Click="BrowseBackupFolder_Click"/>
+                                        </Grid>
+                                        <TextBlock x:Name="TxtBackupFolderError"
+                                                   Text="This folder can't be used. Choose another."
+                                                   FontSize="11" Foreground="{StaticResource ErrorBrush}"
+                                                   Visibility="Collapsed" Margin="0,4,0,0"/>
+                                        <TextBlock Text="Back up now saves here. Save backup as… lets you pick a different place each time."
+                                                   FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                                   TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                    <Border Height="1" Background="{StaticResource BorderBrush}"
+                                            Margin="0,12"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Restore from a backup" FontSize="13"/>
+                                            <TextBlock Text="Restores an .idbackup file. Your current data is backed up first, so this can be undone."
+                                                       FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                                       TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="Restore…"
+                                                Style="{StaticResource SecondaryButton}" Height="30"
+                                                Padding="12,0" VerticalAlignment="Center"
+                                                Click="RestoreDb_Click"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 3.5 Data protection -->
+                            <TextBlock x:Name="SecDataProtection" Text="Data protection" FontSize="14"
+                                       FontWeight="SemiBold" Margin="0,20,0,8"/>
+                            <Border Background="{StaticResource WhiteBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                    CornerRadius="6">
+                                <StackPanel>
+                                    <Grid Margin="16,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Deleted records" FontSize="13"/>
+                                            <TextBlock x:Name="TxtDeletedRecordsInfo" FontSize="11"
+                                                       Foreground="{StaticResource MutedBrush}"
+                                                       TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="Open deleted records"
+                                                Style="{StaticResource SecondaryButton}" Height="30"
+                                                Padding="12,0" VerticalAlignment="Center"
+                                                Click="DeletedRecords_Click"/>
+                                    </Grid>
+                                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="16,0"/>
+                                    <Border Background="{StaticResource ErrorTintBrush}"
+                                            CornerRadius="0,0,6,6" Padding="16,14">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Clear all data" FontSize="13" FontWeight="SemiBold"/>
+                                            <TextBlock Text="Removes every card and batch on this PC. You'll need to type DELETE ALL to confirm. A backup is made first."
+                                                       FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                                       TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="Clear all data…"
+                                                Style="{StaticResource DestructiveOutlineButton}" Height="30"
+                                                Padding="12,0" VerticalAlignment="Center"
+                                                Click="ClearAll_Click"/>
+                                    </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
             </Grid>
 
             <!-- Phase 7: success banner — "Card issued for {Name}." 6 s,
@@ -2397,6 +2731,11 @@
                                Foreground="{StaticResource SecondaryTextBrush}"/>
                     <StackPanel x:Name="PnlStatusMsg" Orientation="Horizontal" Visibility="Collapsed">
                         <TextBlock Text="  |  " Foreground="{StaticResource BorderBrush}" FontSize="11"/>
+                        <TextBlock x:Name="TxtStatusMsgIcon" Text="&#xF00C;"
+                                   FontFamily="{StaticResource IconFont}" FontSize="11"
+                                   Foreground="{StaticResource SuccessBrush}"
+                                   VerticalAlignment="Center" Margin="0,0,4,0"
+                                   Visibility="Collapsed"/>
                         <TextBlock x:Name="TxtStatusMsg" VerticalAlignment="Center" FontSize="11"
                                    Foreground="{StaticResource SuccessBrush}"/>
                         <Button x:Name="BtnStatusMsgFolder" Style="{StaticResource GhostButton}"

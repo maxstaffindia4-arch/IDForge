@@ -12,6 +12,7 @@ public static class AppSettings
     private static string _defaultContract = "Permanent";
     private static string _defaultBgMode = "PlainWhite";
     private static string _defaultPrintDate = "today";
+    private static string _backupFolder = "";
     private static DateTime? _lastBackupAt;
     private static double? _winLeft, _winTop, _winWidth, _winHeight;
     private static double? _revLeft, _revTop, _revWidth, _revHeight;
@@ -33,12 +34,14 @@ public static class AppSettings
         set { _includePdf = value; Save(); }
     }
 
-    /// <summary>Folder new cards are saved to (D4 default: Documents\IDForge Cards).</summary>
+    /// <summary>Default "Save cards to" folder (D4: Documents\IDForge Cards).</summary>
+    public static string DefaultSaveFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "IDForge Cards");
+
+    /// <summary>Folder new cards are saved to.</summary>
     public static string SaveFolder
     {
-        get => string.IsNullOrWhiteSpace(_saveFolder)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "IDForge Cards")
-            : _saveFolder;
+        get => string.IsNullOrWhiteSpace(_saveFolder) ? DefaultSaveFolder : _saveFolder;
         set { _saveFolder = value; Save(); }
     }
 
@@ -56,12 +59,27 @@ public static class AppSettings
         set { _defaultBgMode = value; Save(); }
     }
 
-    /// <summary>Default print-date behaviour ("today" — contractual offsets are phase 3+).</summary>
+    /// <summary>Default backup folder: &lt;data dir&gt;\backups.</summary>
+    public static string DefaultBackupFolder => IDForge.Core.AppPaths.BackupsDir;
+
+    /// <summary>Folder Back up now writes to (settings plan S8). Empty = the
+    /// default backup folder under the app data dir.</summary>
+    public static string BackupFolder
+    {
+        get => string.IsNullOrWhiteSpace(_backupFolder) ? DefaultBackupFolder : _backupFolder;
+        set { _backupFolder = value; Save(); }
+    }
+
+    /// <summary>Default print-date behaviour: "today" or a fixed "yyyy-MM-dd".</summary>
     public static string DefaultPrintDate
     {
         get => _defaultPrintDate;
         set { _defaultPrintDate = value; Save(); }
     }
+
+    /// <summary>The fixed default print date, or null when the default is "today".</summary>
+    public static DateOnly? FixedDefaultPrintDate =>
+        DateOnly.TryParse(_defaultPrintDate, out var d) ? d : null;
 
     /// <summary>Date format shown to the operator (display convention).</summary>
     public const string DateFormatDisplay = "dd/MM/yyyy";
@@ -111,6 +129,7 @@ public static class AppSettings
         [System.Text.Json.Serialization.JsonPropertyName("defaultContract")] public string? DefaultContract { get; set; }
         [System.Text.Json.Serialization.JsonPropertyName("defaultBgMode")] public string? DefaultBgMode { get; set; }
         [System.Text.Json.Serialization.JsonPropertyName("defaultPrintDate")] public string? DefaultPrintDate { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("backupFolder")] public string? BackupFolder { get; set; }
         [System.Text.Json.Serialization.JsonPropertyName("lastBackupAt")] public DateTime? LastBackupAt { get; set; }
         [System.Text.Json.Serialization.JsonPropertyName("winLeft")] public double? WinLeft { get; set; }
         [System.Text.Json.Serialization.JsonPropertyName("winTop")] public double? WinTop { get; set; }
@@ -138,6 +157,7 @@ public static class AppSettings
                     if (s.DefaultContract != null) _defaultContract = s.DefaultContract;
                     if (s.DefaultBgMode != null) _defaultBgMode = s.DefaultBgMode;
                     if (s.DefaultPrintDate != null) _defaultPrintDate = s.DefaultPrintDate;
+                    if (s.BackupFolder != null) _backupFolder = s.BackupFolder;
                     _lastBackupAt = s.LastBackupAt;
                     _winLeft = s.WinLeft; _winTop = s.WinTop;
                     _winWidth = s.WinWidth; _winHeight = s.WinHeight;
@@ -161,6 +181,7 @@ public static class AppSettings
                 DefaultContract = _defaultContract,
                 DefaultBgMode = _defaultBgMode,
                 DefaultPrintDate = _defaultPrintDate,
+                BackupFolder = _backupFolder,
                 LastBackupAt = _lastBackupAt,
                 WinLeft = _winLeft, WinTop = _winTop, WinWidth = _winWidth, WinHeight = _winHeight,
                 RevLeft = _revLeft, RevTop = _revTop, RevWidth = _revWidth, RevHeight = _revHeight

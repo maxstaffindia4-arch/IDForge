@@ -35,6 +35,19 @@ public partial class AppDialog : Window
         set => TxtHeading.Text = value;
     }
 
+    /// <summary>Optional one-sentence muted line under the heading
+    /// (dialogs plan §3: heading, then what will happen, then details).</summary>
+    public string? Sentence
+    {
+        get => TxtSentence.Visibility == Visibility.Visible ? TxtSentence.Text : null;
+        set
+        {
+            TxtSentence.Text = value ?? "";
+            TxtSentence.Visibility = string.IsNullOrEmpty(value)
+                ? Visibility.Collapsed : Visibility.Visible;
+        }
+    }
+
     /// <summary>Plain text body in the standard dialog style.</summary>
     public void SetBodyText(string text, bool wrap = true)
     {

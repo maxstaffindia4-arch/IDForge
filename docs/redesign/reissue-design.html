@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script>
+        window.FontAwesomeConfig = { autoReplaceSvg: 'nest' };
+      </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Re-issue Card</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<script>
+tailwind.config={theme:{extend:{colors:{background:'#ffffff',foreground:'#333333',primary:{DEFAULT:'#3b82f6',foreground:'#ffffff'},secondary:{DEFAULT:'#f3f4f6',foreground:'#4b5563'},muted:{DEFAULT:'#f9fafb',foreground:'#6b7280'},accent:{DEFAULT:'#e0f2fe',foreground:'#1e3a8a'},destructive:{DEFAULT:'#ef4444',foreground:'#ffffff'},border:'#e5e7eb',input:'#e5e7eb',ring:'#3b82f6',chart2:'#2563eb'},fontFamily:{sans:['Inter','sans-serif']},borderRadius:{DEFAULT:'0.375rem'},boxShadow:{xl:'0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 8px 10px -1px hsl(0 0% 0% / 0.10)',sm:'0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10)'}}}}
+</script>
+</head>
+<body class="bg-foreground/20 font-sans text-foreground antialiased min-h-screen p-8 flex flex-wrap justify-center items-start gap-x-8 gap-y-10">
+
+<!-- ============ 1 · Default ============ -->
+<div class="flex flex-col gap-2">
+  <div class="text-[12px] font-medium text-foreground">1 · Default</div>
+  <div id="dlg-default" class="w-[440px] max-w-full bg-background border border-border rounded-md shadow-xl">
+    <div class="h-9 px-4 flex items-center border-b border-border rounded-t-md">
+      <i class="fa-solid fa-id-card text-primary text-[12px] mr-2"></i>
+      <span class="text-[12px] font-medium">Re-issue card</span>
+      <button aria-label="Close" class="ml-auto text-muted-foreground hover:text-foreground"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="p-5">
+      <h2 class="text-[15px] font-semibold">Re-issue Ama Shaw's card</h2>
+      <p class="mt-1 text-[13px] text-secondary-foreground leading-snug">A new card replaces the one issued on 30/05/2025. The old card should be collected.</p>
+
+      <label for="date-1" class="block text-[12px] font-medium mt-5 mb-1.5">New print date</label>
+      <div class="relative">
+        <div class="flex h-9 rounded border border-input bg-background">
+          <input id="date-1" value="12/06/2025" placeholder="dd/MM/yyyy" class="flex-1 min-w-0 px-3 text-[13px] tabular-nums rounded-l focus:outline-none">
+          <button type="button" aria-label="Open calendar" class="w-9 grid place-items-center border-l border-border text-muted-foreground hover:bg-secondary rounded-r"><i class="fa-regular fa-calendar text-[12px]"></i></button>
+        </div>
+      </div>
+    </div>
+    <div class="px-5 py-3 bg-muted border-t border-border rounded-b-md flex items-center justify-end gap-2">
+      <button class="h-9 px-4 rounded border border-border bg-background text-[13px] hover:bg-secondary">Cancel</button>
+      <button title="Load this record on the New card page to change photo settings" class="h-9 px-4 rounded border border-border bg-background text-[13px] hover:bg-secondary">Adjust photo…</button>
+      <button class="h-9 px-4 rounded bg-primary text-primary-foreground text-[13px] font-semibold shadow-sm hover:bg-chart2">Re-issue</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 2 · Calendar open ============ -->
+<div class="flex flex-col gap-2">
+  <div class="text-[12px] font-medium text-foreground">2 · Calendar open</div>
+  <div id="dlg-calendar" class="w-[440px] max-w-full bg-background border border-border rounded-md shadow-xl">
+    <div class="h-9 px-4 flex items-center border-b border-border rounded-t-md">
+      <i class="fa-solid fa-id-card text-primary text-[12px] mr-2"></i>
+      <span class="text-[12px] font-medium">Re-issue card</span>
+      <button aria-label="Close" class="ml-auto text-muted-foreground hover:text-foreground"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="p-5">
+      <h2 class="text-[15px] font-semibold">Re-issue Ama Shaw's card</h2>
+      <p class="mt-1 text-[13px] text-secondary-foreground leading-snug">A new card replaces the one issued on 30/05/2025. The old card should be collected.</p>
+
+      <label for="date-2" class="block text-[12px] font-medium mt-5 mb-1.5">New print date</label>
+      <div class="relative">
+        <div class="flex h-9 rounded border-2 border-ring ring-2 ring-ring/20 bg-background">
+          <input id="date-2" value="12/06/2025" placeholder="dd/MM/yyyy" class="flex-1 min-w-0 px-3 text-[13px] tabular-nums rounded-l focus:outline-none">
+          <button type="button" aria-label="Close calendar" class="w-9 grid place-items-center border-l border-border text-primary bg-accent rounded-r"><i class="fa-regular fa-calendar text-[12px]"></i></button>
+        </div>
+
+        <!-- Calendar popover -->
+        <div id="calendar" data-cal data-sel="12" class="absolute left-0 right-0 top-[calc(100%+6px)] z-10 rounded-md border border-border bg-background shadow-xl p-3">
+          <div class="flex items-center mb-2">
+            <button aria-label="Previous month" class="w-7 h-7 rounded hover:bg-secondary text-secondary-foreground"><i class="fa-solid fa-chevron-left text-[10px]"></i></button>
+            <div class="flex-1 text-center text-[13px] font-semibold">June 2025</div>
+            <button aria-label="Next month" class="w-7 h-7 rounded hover:bg-secondary text-secondary-foreground"><i class="fa-solid fa-chevron-right text-[10px]"></i></button>
+          </div>
+          <div class="grid grid-cols-7 gap-y-1 justify-items-center text-[11px] text-muted-foreground font-medium mb-1">
+            <span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span>
+          </div>
+          <div class="cal-grid grid grid-cols-7 gap-y-1 justify-items-center"></div>
+        </div>
+      </div>
+    </div>
+    <div class="px-5 py-3 bg-muted border-t border-border rounded-b-md flex items-center justify-end gap-2">
+      <button class="h-9 px-4 rounded border border-border bg-background text-[13px] hover:bg-secondary">Cancel</button>
+      <button title="Load this record on the New card page to change photo settings" class="h-9 px-4 rounded border border-border bg-background text-[13px] hover:bg-secondary">Adjust photo…</button>
+      <button class="h-9 px-4 rounded bg-primary text-primary-foreground text-[13px] font-semibold shadow-sm hover:bg-chart2">Re-issue</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 3 · Invalid date ============ -->
+<div class="flex flex-col gap-2">
+  <div class="text-[12px] font-medium text-foreground">3 · Invalid date</div>
+  <div id="dlg-error" class="w-[440px] max-w-full bg-background border border-border rounded-md shadow-xl">
+    <div class="h-9 px-4 flex items-center border-b border-border rounded-t-md">
+      <i class="fa-solid fa-id-card text-primary text-[12px] mr-2"></i>
+      <span class="text-[12px] font-medium">Re-issue card</span>
+      <button aria-label="Close" class="ml-auto text-muted-foreground hover:text-foreground"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="p-5">
+      <h2 class="text-[15px] font-semibold">Re-issue Ama Shaw's card</h2>
+      <p class="mt-1 text-[13px] text-secondary-foreground leading-snug">A new card replaces the one issued on 30/05/2025. The old card should be collected.</p>
+
+      <label for="date-3" class="block text-[12px] font-medium mt-5 mb-1.5">New print date</label>
+      <div class="flex h-9 rounded border-2 border-destructive bg-background">
+        <input id="date-3" value="29/05/2025" placeholder="dd/MM/yyyy" aria-invalid="true" aria-describedby="date-error" class="flex-1 min-w-0 px-3 text-[13px] tabular-nums rounded-l focus:outline-none">
+        <button type="button" aria-label="Open calendar" class="w-9 grid place-items-center border-l border-border text-muted-foreground hover:bg-secondary rounded-r"><i class="fa-regular fa-calendar text-[12px]"></i></button>
+      </div>
+      <p id="date-error" class="mt-1.5 flex items-start gap-1.5 text-[12px] text-destructive leading-snug">
+        <i class="fa-solid fa-circle-exclamation mt-0.5"></i>
+        <span>New print date cannot be before the last print date (30/05/2025).</span>
+      </p>
+    </div>
+    <div class="px-5 py-3 bg-muted border-t border-border rounded-b-md flex items-center justify-end gap-2">
+      <button class="h-9 px-4 rounded border border-border bg-background text-[13px] hover:bg-secondary">Cancel</button>
+      <button title="Load this record on the New card page to change photo settings" class="h-9 px-4 rounded border border-border bg-background text-[13px] hover:bg-secondary">Adjust photo…</button>
+      <button class="h-9 px-4 rounded bg-primary text-primary-foreground text-[13px] font-semibold shadow-sm hover:bg-chart2">Re-issue</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  // Build June 2025 (Monday-first). Dates before 30/05/2025 are disabled.
+  var y = 2025, m = 5, minDate = new Date(2025, 4, 30);
+  document.querySelectorAll('[data-cal]').forEach(function(root){
+    var sel = parseInt(root.dataset.sel, 10);
+    var first = new Date(y, m, 1);
+    var offset = (first.getDay() + 6) % 7;
+    var start = new Date(y, m, 1 - offset);
+    var html = '';
+    for (var i = 0; i < 42; i++) {
+      var d = new Date(start.getTime());
+      d.setDate(start.getDate() + i);
+      var inMonth = d.getMonth() === m;
+      var day = d.getDate();
+      var disabled = d < minDate;
+      var cls = 'h-8 w-8 rounded text-[12px] grid place-items-center tabular-nums ';
+      if (!inMonth) cls += 'text-muted-foreground/60 ';
+      if (disabled) cls += 'text-muted-foreground/40 line-through cursor-not-allowed ';
+      if (inMonth && day === sel && !disabled) cls += 'bg-primary text-primary-foreground font-semibold ';
+      else if (!disabled) cls += 'hover:bg-secondary ';
+      html += '<button type="button" class="' + cls + '"' + (disabled ? ' disabled' : '') + '>' + day + '</button>';
+    }
+    root.querySelector('.cal-grid').innerHTML = html;
+  });
+})();
+</script>
+
+</body>
+</html>

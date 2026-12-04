@@ -59,7 +59,7 @@ public static class BatchValidator
     {
         var uid = Uid.Normalize(r.Uid);
         if (uid == null) return "UID required";
-        if (!Uid.IsValid(uid)) return "UID must be digits only (4-15)";
+        if (!Uid.IsValid(uid)) return "UID must be 4-15 letters or digits";
         if (string.IsNullOrWhiteSpace(r.Name) || r.Name.Trim().Length < 2) return "name required";
         if (!Config.BloodGroups.Contains(r.Blood)) return "bad blood group";
         if (!Config.Positions.Contains(r.Position)) return "bad position";

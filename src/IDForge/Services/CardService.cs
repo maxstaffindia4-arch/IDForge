@@ -294,7 +294,8 @@ public sealed class CardService : IDisposable
 
     /// <summary>Test seam: redirect the backup folder.</summary>
     internal string? BackupDirOverride;
-    public string BackupDir => BackupDirOverride ?? AppPaths.BackupsDir;
+    /// <summary>Settings "Backup folder" (S8); empty setting = app-data default.</summary>
+    public string BackupDir => BackupDirOverride ?? AppSettings.BackupFolder;
 
     /// <summary>Consistent snapshot via VACUUM INTO. Returns backup path.</summary>
     public string BackupDatabase()

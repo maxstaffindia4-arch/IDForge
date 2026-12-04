@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script>
+        window.FontAwesomeConfig = {
+          autoReplaceSvg: 'nest'
+        };
+      </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Help</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<script>
+tailwind.config={theme:{extend:{colors:{background:'#ffffff',foreground:'#333333',primary:{DEFAULT:'#3b82f6',foreground:'#ffffff'},secondary:{DEFAULT:'#f3f4f6',foreground:'#4b5563'},muted:{DEFAULT:'#f9fafb',foreground:'#6b7280'},accent:{DEFAULT:'#e0f2fe',foreground:'#1e3a8a'},destructive:{DEFAULT:'#ef4444',foreground:'#ffffff'},border:'#e5e7eb',input:'#e5e7eb',ring:'#3b82f6',sidebar:'#f9fafb',chart2:'#2563eb'},fontFamily:{sans:['Inter','sans-serif'],mono:['"JetBrains Mono"','monospace']},borderRadius:{DEFAULT:'0.375rem'},boxShadow:{sm:'0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10)',xl:'0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 8px 10px -1px hsl(0 0% 0% / 0.10)'}}}}
+</script>
+</head>
+<body class="bg-secondary font-sans text-foreground antialiased min-h-screen flex items-center justify-center p-8">
+
+<div id="help-window" class="relative w-[680px] max-w-full min-w-[480px] h-[520px] flex flex-col bg-background border border-border rounded-md shadow-xl overflow-hidden">
+
+  <!-- Title bar -->
+  <div id="titlebar" class="h-9 shrink-0 flex items-center pl-3 bg-background border-b border-border select-none">
+    <i class="fa-solid fa-circle-question text-primary text-[13px]"></i>
+    <span class="ml-2 text-[12px] font-medium">Help</span>
+    <button id="btn-close" aria-label="Close" class="ml-auto w-11 h-full grid place-items-center text-foreground hover:bg-destructive hover:text-white">
+      <i class="fa-solid fa-xmark text-[12px]"></i>
+    </button>
+  </div>
+
+  <div id="help-body" class="flex-1 min-h-0 flex flex-col sm:flex-row">
+
+    <!-- Topic navigation -->
+    <aside id="topic-nav" class="shrink-0 bg-sidebar border-b sm:border-b-0 sm:border-r border-border p-3 sm:p-4 sm:w-[190px]">
+      <div id="topic-list" role="tablist" aria-label="Help topics" class="flex sm:flex-col gap-1 overflow-x-auto">
+        <button id="tab-shortcuts" role="tab" data-topic="shortcuts" aria-selected="true" tabindex="0" class="topic-btn flex items-center gap-2.5 h-9 px-3 rounded-full text-[13px] whitespace-nowrap text-left bg-accent text-accent-foreground font-medium hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <i class="fa-regular fa-keyboard w-4 text-center text-[13px]"></i><span>Keyboard shortcuts</span>
+        </button>
+        <button id="tab-quick" role="tab" data-topic="quick" aria-selected="false" tabindex="-1" class="topic-btn flex items-center gap-2.5 h-9 px-3 rounded-full text-[13px] whitespace-nowrap text-left text-secondary-foreground hover:bg-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <i class="fa-solid fa-book-open w-4 text-center text-[12px]"></i><span>Quick guide</span>
+        </button>
+        <button id="tab-trouble" role="tab" data-topic="trouble" aria-selected="false" tabindex="-1" class="topic-btn flex items-center gap-2.5 h-9 px-3 rounded-full text-[13px] whitespace-nowrap text-left text-secondary-foreground hover:bg-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <i class="fa-solid fa-wrench w-4 text-center text-[12px]"></i><span>Troubleshooting</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Content -->
+    <main id="topic-content" class="flex-1 min-h-0 min-w-0 flex bg-secondary p-3 sm:p-4">
+      <div id="content-card" class="flex-1 min-h-0 min-w-0 overflow-y-auto rounded-lg border border-border bg-background shadow-sm p-5 sm:p-6 pb-8">
+
+        <!-- Keyboard shortcuts -->
+        <section id="panel-shortcuts" data-panel role="tabpanel" aria-labelledby="tab-shortcuts">
+          <h2 class="text-[15px] font-semibold mb-3">Keyboard shortcuts</h2>
+          <dl class="divide-y divide-border">
+            <div class="grid grid-cols-[132px_1fr] items-center gap-3 py-2.5 text-[13px]"><dt class="flex items-center gap-1"><kbd class="kc">Ctrl</kbd><span class="sep">+</span><kbd class="kc">1</kbd></dt><dd>New card</dd></div>
+            <div class="grid grid-cols-[132px_1fr] items-center gap-3 py-2.5 text-[13px]"><dt class="flex items-center gap-1"><kbd class="kc">Ctrl</kbd><span class="sep">+</span><kbd class="kc">2</kbd></dt><dd>Batch</dd></div>
+            <div class="grid grid-cols-[132px_1fr] items-center gap-3 py-2.5 text-[13px]"><dt class="flex items-center gap-1"><kbd class="kc">Ctrl</kbd><span class="sep">+</span><kbd class="kc">3</kbd></dt><dd>Records</dd></div>
+            <div class="grid grid-cols-[132px_1fr] items-center gap-3 py-2.5 text-[13px]"><dt class="flex items-center gap-1"><kbd class="kc">Ctrl</kbd><span class="sep">+</span><kbd class="kc">,</kbd></dt><dd>Settings</dd></div>
+            <div class="grid grid-cols-[132px_1fr] items-center gap-3 py-2.5 text-[13px]"><dt class="flex items-center gap-1"><kbd class="kc">Ctrl</kbd><span class="sep">+</span><kbd class="kc">B</kbd></dt><dd>Back up now</dd></div>
+            <div class="grid grid-cols-[132px_1fr] items-center gap-3 py-2.5 text-[13px]"><dt class="flex items-center gap-1"><kbd class="kc">Ctrl</kbd><span class="sep">+</span><kbd class="kc">F</kbd></dt><dd>Search records</dd></div>
+            <div class="grid grid-cols-[132px_1fr] items-center gap-3 py-2.5 text-[13px]"><dt class="flex items-center gap-1"><kbd class="kc">Ctrl</kbd><span class="sep">+</span><kbd class="kc">Enter</kbd></dt><dd>Issue card</dd></div>
+            <div class="grid grid-cols-[132px_1fr] items-center gap-3 py-2.5 text-[13px]"><dt class="flex items-center gap-1"><kbd class="kc">F2</kbd></dt><dd>Edit record</dd></div>
+            <div class="grid grid-cols-[132px_1fr] items-center gap-3 py-2.5 text-[13px]"><dt class="flex items-center gap-1"><kbd class="kc">Del</kbd></dt><dd>Delete row / record</dd></div>
+            <div class="grid grid-cols-[132px_1fr] items-center gap-3 py-2.5 text-[13px]"><dt class="flex items-center gap-1"><kbd class="kc">F5</kbd></dt><dd>Start batch</dd></div>
+            <div class="grid grid-cols-[132px_1fr] items-center gap-3 py-2.5 text-[13px]"><dt class="flex items-center gap-1"><kbd class="kc">F1</kbd></dt><dd>Help</dd></div>
+          </dl>
+        </section>
+
+        <!-- Quick guide -->
+        <section id="panel-quick" data-panel role="tabpanel" aria-labelledby="tab-quick" hidden>
+          <h2 class="text-[15px] font-semibold mb-3">Quick guide</h2>
+          <div class="divide-y divide-border text-[13px] leading-relaxed">
+            <div class="py-3 flex gap-3">
+              <i class="fa-solid fa-id-card text-primary mt-1 w-4 text-center"></i>
+              <p><span class="font-semibold">Issuing a card:</span> fill in the New card form (or pick a photo), then click Issue card or press Ctrl+Enter. The card image and PDF are saved to the folder chosen in Settings.</p>
+            </div>
+            <div class="py-3 flex gap-3">
+              <i class="fa-solid fa-layer-group text-primary mt-1 w-4 text-center"></i>
+              <p><span class="font-semibold">Batch:</span> add rows on the Batch page, fill in name, ID, position and photo for each, then click Approve &amp; Issue to issue them all.</p>
+            </div>
+            <div class="py-3 flex gap-3">
+              <i class="fa-solid fa-shield-halved text-primary mt-1 w-4 text-center"></i>
+              <p><span class="font-semibold">Backup and restore:</span> use the backup card in the navigation rail or Settings &gt; Back up to file… / Restore from file….</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Troubleshooting -->
+        <section id="panel-trouble" data-panel role="tabpanel" aria-labelledby="tab-trouble" hidden>
+          <h2 class="text-[15px] font-semibold mb-3">Troubleshooting</h2>
+          <div class="divide-y divide-border text-[13px] leading-relaxed">
+            <div class="py-3 flex gap-3">
+              <i class="fa-solid fa-folder-open text-primary mt-1 w-4 text-center"></i>
+              <p><span class="font-semibold">Missing output folder:</span> issue is blocked until the "Save cards to" folder in Settings exists and is writable. Choose a valid folder there.</p>
+            </div>
+            <div class="py-3 flex gap-3">
+              <i class="fa-solid fa-calendar-days text-primary mt-1 w-4 text-center"></i>
+              <p><span class="font-semibold">Dates:</span> enter dates as DD/MM/YYYY or pick them from the calendar.</p>
+            </div>
+            <div class="py-3 flex gap-3">
+              <i class="fa-solid fa-clock-rotate-left text-primary mt-1 w-4 text-center"></i>
+              <p><span class="font-semibold">Backup:</span> automatic backups are kept in the backup folder (Settings &gt; Open backup folder). Restore replaces all card data after backing up the current data first.</p>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- Resize grip -->
+  <div id="resize-grip" class="absolute right-0 bottom-0 w-4 h-4 cursor-nwse-resize text-muted-foreground">
+    <svg viewBox="0 0 12 12" class="w-full h-full" aria-hidden="true"><path d="M11 3L3 11M11 7L7 11" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>
+  </div>
+</div>
+
+<style>
+  .kc{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 6px;border:1px solid #e5e7eb;border-bottom-width:2px;border-radius:4px;background:#f9fafb;font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:500;color:#333333;}
+  .sep{font-size:11px;color:#4b5563;}
+</style>
+
+<script>
+(function(){
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.topic-btn'));
+  var panels = document.querySelectorAll('[data-panel]');
+  var card = document.getElementById('content-card');
+
+  function show(topic, focus){
+    tabs.forEach(function(b){
+      var on = b.dataset.topic === topic;
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.tabIndex = on ? 0 : -1;
+      b.classList.toggle('bg-accent', on);
+      b.classList.toggle('text-accent-foreground', on);
+      b.classList.toggle('font-medium', on);
+      b.classList.toggle('text-secondary-foreground', !on);
+      if (on && focus) b.focus();
+    });
+    panels.forEach(function(p){ p.hidden = p.id !== 'panel-' + topic; });
+    card.scrollTop = 0;
+  }
+
+  tabs.forEach(function(b, i){
+    b.addEventListener('click', function(){ show(b.dataset.topic, false); });
+    b.addEventListener('keydown', function(e){
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        var n = (i + (e.key === 'ArrowDown' ? 1 : tabs.length - 1)) % tabs.length;
+        show(tabs[n].dataset.topic, true);
+      }
+    });
+  });
+})();
+</script>
+
+</body>
+</html>

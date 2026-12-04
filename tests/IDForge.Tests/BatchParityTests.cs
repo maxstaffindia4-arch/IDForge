@@ -1328,7 +1328,7 @@ public class BatchParityTests
                 dlg.Show();
                 dlg.UpdateLayout();
 
-                var grid = (DataGrid)dlg.FindName("DgBatches")!;
+                var grid = (ListBox)dlg.FindName("LstBatches")!;
                 Assert.True(grid.Items.Count >= 3);
                 // newest first
                 var first = Assert.IsType<IDForge.Dialogs.ManageBatchesWindow.Row>(grid.Items[0]);

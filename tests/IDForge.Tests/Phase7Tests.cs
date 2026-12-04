@@ -48,7 +48,7 @@ public class Phase7Tests
         Assert.Equal("No backup yet. Back up now?", Messages.BackupAgeWarning(0));
         Assert.Equal("Your last backup was 9 days ago. Back up now?",
             Messages.BackupAgeWarning(9));
-        Assert.Equal(7, Messages.BackupAgeWarningDays);
+        Assert.Equal(15, Messages.BackupAgeWarningDays);
     }
 
     // ---------- AppDialog template rules ----------
@@ -178,7 +178,7 @@ public class Phase7Tests
     // ---------- backup-age warning ----------
 
     [Fact]
-    public void BackupAge_Warns_After_Seven_Days()
+    public void BackupAge_Warns_After_Fifteen_Days()
     {
         WpfSta.Run(() =>
         {
@@ -189,7 +189,7 @@ public class Phase7Tests
             try
             {
                 win.Show();
-                AppSettings.LastBackupAt = DateTime.Now.AddDays(-8);
+                AppSettings.LastBackupAt = DateTime.Now.AddDays(-16);
                 win.UpdateStatusBar();
                 var status = (TextBlock)win.FindName("TxtStatusBackup")!;
                 var navWarn = (TextBlock)win.FindName("TxtBackupAgeWarn")!;
@@ -198,7 +198,7 @@ public class Phase7Tests
                 Assert.Contains("Last backup", status.Text);
                 Assert.DoesNotContain("days ago", status.Text);
                 Assert.Equal(Visibility.Visible, navWarn.Visibility);
-                Assert.Contains("8 days ago", navWarn.Text);
+                Assert.Contains("16 days ago", navWarn.Text);
                 Assert.Contains("Back up now?", navWarn.Text);
 
                 AppSettings.LastBackupAt = DateTime.Now.AddDays(-2);

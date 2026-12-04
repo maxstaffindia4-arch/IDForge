@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 using IDForge;
@@ -402,8 +403,10 @@ public class Phase4Tests
     // ---- Phase 4 fix C ----
 
     [Fact]
-    public void Reissue_Checkbox_Is_Checked_And_Disabled()
+    public void Reissue_Always_Confirms_Without_Settings_Row()
     {
+        // Settings plan S4: the locked "Always confirm re-issues" row was
+        // removed — re-issue confirmation is unconditional instead.
         OnSta(() =>
         {
             var w = NewWindow();
@@ -417,9 +420,8 @@ public class Phase4Tests
                         foreach (var c in System.Windows.LogicalTreeHelper.GetChildren(d)) Walk(c);
                 }
                 Walk(w);
-                Assert.NotNull(found);
-                Assert.True(found!.IsChecked);
-                Assert.False(found.IsEnabled);
+                Assert.Null(found);
+                Assert.True(AppSettings.AlwaysConfirmReissue);
             }
             finally { w.Close(); }
         });
@@ -538,26 +540,29 @@ public class Phase4Tests
     }
 
     [Fact]
-    public void Disabled_Reissue_Checkbox_Is_Greyed()
+    public void Png_Always_On_Switch_Is_Disabled()
     {
+        // Settings plan S5: the card image (PNG) row is always on and cannot
+        // be changed — its switch is disabled.
         OnSta(() =>
         {
             var w = NewWindow();
             try
             {
-                CheckBox? found = null;
+                var page = w.FindName("PageSettings");
+                ToggleButton? png = null;
                 void Walk(object node)
                 {
-                    if (node is CheckBox cb && cb.Content?.ToString() == "Always confirm re-issues") found = cb;
+                    if (node is ToggleButton tb &&
+                        System.Windows.Automation.AutomationProperties.GetName(tb) == "Card image (PNG)")
+                        png = tb;
                     if (node is DependencyObject d)
                         foreach (var c in System.Windows.LogicalTreeHelper.GetChildren(d)) Walk(c);
                 }
-                Walk(w);
-                Assert.NotNull(found);
-                Assert.False(found!.IsEnabled);
-                var fg = ((SolidColorBrush)found.Foreground).Color;
-                var muted = ((SolidColorBrush)w.FindResource("MutedBrush")).Color;
-                Assert.Equal(muted, fg);
+                Walk(page);
+                Assert.NotNull(png);
+                Assert.True(png!.IsChecked);
+                Assert.False(png.IsEnabled);
             }
             finally { w.Close(); }
         });

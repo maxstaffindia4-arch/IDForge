@@ -1290,10 +1290,53 @@ public static class IssueDialogs
     {
         if (!isReissue && !AppSettings.ConfirmBeforeIssue) return true;
         if (ConfirmOverride != null) return ConfirmOverride(owner, name, uid, validUntil, isReissue);
-        return IDForge.Dialogs.AppDialog.Confirm(owner, "Issue card",
-            Messages.ConfirmIssueHeading(name),
-            Messages.ConfirmIssueBody(uid, validUntil, isReissue),
-            "Issue card");
+        var dlg = new IDForge.Dialogs.AppDialog
+        {
+            Owner = owner, Title = "Issue card",
+            Heading = Messages.ConfirmIssueHeading(name),
+            Sentence = isReissue
+                ? "This replaces the existing card."
+                : "Check the details, then issue."
+        };
+        // §9.2 summary: Employee ID / validity / files / save folder.
+        var summary = new StackPanel();
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var rows = new (string Label, string Value)[]
+        {
+            ("Employee ID", uid),
+            ("Valid", $"until {validUntil:dd/MM/yyyy}"),
+            ("Files", "Image (PNG)" + (AppSettings.IncludePdf ? " + PDF" : "")),
+            ("Saved to", AppSettings.SaveFolder),
+        };
+        for (var i = 0; i < rows.Length; i++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition());
+            var lb = new TextBlock { Text = rows[i].Label, FontSize = 12,
+                Foreground = (Brush)dlg.FindResource("MutedBrush"),
+                VerticalAlignment = VerticalAlignment.Top };
+            Grid.SetRow(lb, i);
+            var vl = new TextBlock { Text = rows[i].Value, FontSize = 12,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = rows[i].Value };
+            Grid.SetRow(vl, i); Grid.SetColumn(vl, 1);
+            if (i > 0) { lb.Margin = new Thickness(0, 6, 0, 0); vl.Margin = new Thickness(0, 6, 0, 0); }
+            grid.Children.Add(lb); grid.Children.Add(vl);
+        }
+        var box = new Border
+        {
+            Background = (Brush)dlg.FindResource("PanelLightBrush"),
+            BorderBrush = (Brush)dlg.FindResource("BorderBrush"),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(12), Child = grid
+        };
+        summary.Children.Add(box);
+        dlg.SetBody(summary);
+        dlg.AddButton(Messages.CancelLabel, isCancel: true);
+        dlg.AddButton("Issue card", () => dlg.CloseWith(true), isDefault: true);
+        dlg.ShowDialog();
+        return dlg.Result is true;
     }
 
     /// <summary>Issue result — spec "Success issued" is a banner on the main

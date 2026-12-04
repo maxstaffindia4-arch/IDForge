@@ -185,7 +185,7 @@ public sealed class CardIssuer
     private string? Validate(IssueRequest req)
     {
         if (!Uid.IsValid(req.Uid))
-            return $"UID must be digits only ({Uid.MinLength}-{Uid.MaxLength} characters).";
+            return $"UID must be {Uid.MinLength}-{Uid.MaxLength} letters or digits.";
         if (string.IsNullOrWhiteSpace(req.Name) || req.Name.Trim().Length < 2)
             return "Name is required.";
         if (!Config.BloodGroups.Contains(req.BloodGroup)) return "Invalid blood group.";

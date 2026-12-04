@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using IDForge;
 using IDForge.Core;
 using IDForge.Core.Data;
@@ -48,6 +49,13 @@ public class RecordsParityTests
     private static List<MainWindow.RecordRow> Rows(MainWindow w)
         => ((DataGrid)w.FindName("LstRecords")!).Items
             .OfType<MainWindow.RecordRow>().ToList();
+
+    private static bool IsDescendantOf(DependencyObject node, DependencyObject root)
+    {
+        for (var p = node; p != null; p = VisualTreeHelper.GetParent(p))
+            if (ReferenceEquals(p, root)) return true;
+        return false;
+    }
 
     private static void Select(MainWindow w, MainWindow.RecordRow row)
         => ((DataGrid)w.FindName("LstRecords")!).SelectedItem = row;
@@ -138,7 +146,10 @@ public class RecordsParityTests
 
                     Assert.NotNull(popup);
                     var page = (FrameworkElement)w.FindName("PageNewCard")!;
-                    Assert.Same(page, popup!.Content);          // same layout reparented
+                    // §2 popup chrome wraps the page in a banner+bar Grid —
+                    // the page itself must still be reparented inside it.
+                    Assert.True(IsDescendantOf(page, (DependencyObject)popup!.Content!),
+                        "PageNewCard should be inside the popup chrome");
                     Assert.Equal("Popup Reissue Target", w.TxtName.Text);
                     Assert.Equal(row.Emp.Uid, w.TxtUid.Text);
                     Assert.Equal(today.ToDateTime(TimeOnly.MinValue),

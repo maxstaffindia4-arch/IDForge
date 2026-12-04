@@ -400,10 +400,12 @@ public class Phase5Tests
             {
                 Assert.Equal(860, w.MinWidth);
                 Assert.Equal(620, w.MinHeight);
-                var sv = (ScrollViewer)w.FindName("PageSettings")!;
-                Assert.Equal(ScrollBarVisibility.Auto, sv.HorizontalScrollBarVisibility);
-                // Browse button + folder box exist inside the settings panel.
-                Assert.NotNull(w.FindName("TxtSaveFolder"));
+                Assert.NotNull(w.FindName("PageSettings"));
+                var sv = (ScrollViewer)w.FindName("SettingsScroll")!;
+                Assert.Equal(ScrollBarVisibility.Disabled, sv.HorizontalScrollBarVisibility);
+                // Folder boxes + Browse buttons exist inside the settings panel.
+                Assert.NotNull(w.FindName("TxtSaveFolderBox"));
+                Assert.NotNull(w.FindName("TxtBackupFolderBox"));
             }
             finally { w.Close(); }
         });

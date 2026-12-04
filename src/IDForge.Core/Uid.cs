@@ -3,9 +3,10 @@ using System.Text.RegularExpressions;
 namespace IDForge.Core;
 
 /// <summary>
-/// Staff UID handling. The operator enters digits only (e.g. 20250318);
-/// "UID"/"ID." prefixes and spaces are stripped on input. Storage keeps the
-/// digits; the barcode encodes "UID" + digits; output files are "UID"+digits.
+/// Staff UID handling. The operator enters letters and digits (e.g. 20250318
+/// or AB1234); "UID"/"ID." prefixes and spaces are stripped on input. Storage
+/// keeps the typed case; matching ignores case. The barcode encodes "UID" +
+/// the UID; output files are "UID"+uid.
 /// </summary>
 public static class Uid
 {
@@ -30,12 +31,16 @@ public static class Uid
         return s.Length == 0 ? null : s;
     }
 
-    /// <summary>Digits only, 4–15 characters.</summary>
+    /// <summary>Letters and digits only, 4–15 characters.</summary>
     public static bool IsValid(string? normalized) =>
         normalized != null && normalized.Length >= MinLength && normalized.Length <= MaxLength
-        && normalized.All(char.IsDigit);
+        && normalized.All(char.IsLetterOrDigit);
 
-    /// <summary>Barcode payload: "UID" + digits (e.g. UID20250318).</summary>
+    /// <summary>Comparison key: normalized UID uppercased — matching ignores case,
+    /// storage keeps the typed case.</summary>
+    public static string Key(string? normalized) => (normalized ?? "").ToUpperInvariant();
+
+    /// <summary>Barcode payload: "UID" + uid (e.g. UID20250318).</summary>
     public static string BarcodeContent(string normalizedDigits) => $"UID{normalizedDigits}";
 
     /// <summary>File-name token keeping the historic "UID20250318" shape.</summary>

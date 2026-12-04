@@ -44,7 +44,7 @@ public class UidTests : IDisposable
     [InlineData("123456789012345", true)]
     [InlineData("123", false)]
     [InlineData("1234567890123456", false)]
-    [InlineData("20A50318", false)]
+    [InlineData("20A50318", true)]
     [InlineData("", false)]
     [InlineData(null, false)]
     public void IsValid_Digits_4_To_15(string? input, bool expected)

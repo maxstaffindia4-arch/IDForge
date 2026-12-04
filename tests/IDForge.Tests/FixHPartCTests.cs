@@ -76,17 +76,23 @@ public class FixHPartCTests
             var blocker = Path.Combine(Path.GetTempPath(), "idforge-blocker-" + Guid.NewGuid().ToString("N"));
             File.WriteAllText(blocker, "x");
             var old = AppSettings.SaveFolder;
+            string? seenDir = null, seenReason = null; var openedSettings = false;
+            var oldOv = MainWindow.IssueOutputBlockedOverride;
             try
             {
                 typeof(AppSettings).GetProperty("SaveFolder")!.SetValue(null, blocker);
+                // X16: blocked folder now shows a dialog (Cancel / Open
+                // Settings), not a status-bar link — captured via the seam.
+                MainWindow.IssueOutputBlockedOverride = (_, d, r) =>
+                { seenDir = d; seenReason = r; openedSettings = true; return true; };
                 Assert.False(win.EnsureIssueOutputFolder(win));
-                var msg = (TextBlock)win.FindName("TxtStatusMsg")!;
-                Assert.Contains("Cannot save cards", msg.Text);
-                var link = (Button)win.FindName("BtnStatusMsgSettings")!;
-                Assert.Equal(Visibility.Visible, link.Visibility);
+                Assert.Equal(blocker, seenDir);
+                Assert.False(string.IsNullOrWhiteSpace(seenReason));
+                Assert.True(openedSettings);   // "Open Settings" navigates to Settings
             }
             finally
             {
+                MainWindow.IssueOutputBlockedOverride = oldOv;
                 typeof(AppSettings).GetProperty("SaveFolder")!.SetValue(null, old);
                 File.Delete(blocker);
                 win.Close();

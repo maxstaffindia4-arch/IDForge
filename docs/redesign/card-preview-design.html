@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script>
+        window.FontAwesomeConfig = { autoReplaceSvg: 'nest' };
+      </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Card Preview</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<script>
+tailwind.config={theme:{extend:{colors:{background:'#ffffff',foreground:'#333333',primary:{DEFAULT:'#3b82f6',foreground:'#ffffff'},secondary:{DEFAULT:'#f3f4f6',foreground:'#4b5563'},muted:{DEFAULT:'#f9fafb',foreground:'#6b7280'},accent:{DEFAULT:'#e0f2fe',foreground:'#1e3a8a'},destructive:{DEFAULT:'#ef4444',foreground:'#ffffff'},border:'#e5e7eb',sidebar:'#f9fafb'},fontFamily:{sans:['Inter','sans-serif']},borderRadius:{DEFAULT:'0.375rem'},boxShadow:{xl:'0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 8px 10px -1px hsl(0 0% 0% / 0.10)',sm:'0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10)'}}}}
+</script>
+</head>
+<body class="bg-secondary font-sans text-foreground antialiased min-h-screen p-8 flex flex-wrap justify-center items-start gap-6">
+
+<!-- ============ State 1: card shown (REAL IDForge card render) ============ -->
+<div id="win-card" class="w-[480px] max-w-full min-w-[360px] h-[720px] flex flex-col bg-background border border-border rounded-md shadow-xl overflow-hidden">
+
+  <div id="titlebar-1" class="h-9 shrink-0 flex items-center pl-3 bg-background border-b border-border select-none">
+    <i class="fa-solid fa-id-card text-primary text-[13px]"></i>
+    <span class="ml-2 text-[12px] font-medium truncate">Card preview — Priya Shah</span>
+    <button aria-label="Close" class="ml-auto w-11 h-full shrink-0 grid place-items-center text-foreground hover:bg-destructive hover:text-white"><i class="fa-solid fa-xmark text-[12px]"></i></button>
+  </div>
+
+  <div id="preview-stage-1" class="flex-1 min-h-0 flex items-center justify-center p-6 bg-secondary bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] bg-[length:16px_16px]">
+    <img src="card-preview-sample.png" alt="ID card preview"
+         class="max-h-full max-w-full rounded-[10px] border border-black/10 shadow-2xl object-contain">
+  </div>
+
+  <div class="shrink-0 h-9 px-4 flex items-center justify-center border-t border-border bg-background text-[11px] text-secondary-foreground">
+    Priya Shah <span class="mx-2 text-border">|</span> Esc to close
+  </div>
+</div>
+
+<!-- ============ State 2: fallback ============ -->
+<div id="win-fallback" class="w-[480px] max-w-full min-w-[360px] h-[720px] flex flex-col bg-background border border-border rounded-md shadow-xl overflow-hidden">
+
+  <div id="titlebar-2" class="h-9 shrink-0 flex items-center pl-3 bg-background border-b border-border select-none">
+    <i class="fa-solid fa-id-card text-primary text-[13px]"></i>
+    <span class="ml-2 text-[12px] font-medium truncate">Card preview — Rohan Shah</span>
+    <button aria-label="Close" class="ml-auto w-11 h-full shrink-0 grid place-items-center text-foreground hover:bg-destructive hover:text-white"><i class="fa-solid fa-xmark text-[12px]"></i></button>
+  </div>
+
+  <div id="preview-stage-2" class="flex-1 min-h-0 flex flex-col items-center justify-center p-6 text-center bg-secondary bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] bg-[length:16px_16px]">
+    <span class="w-14 h-14 rounded-full bg-background border border-border text-secondary-foreground grid place-items-center text-[20px] shadow-sm"><i class="fa-regular fa-image"></i></span>
+    <div class="mt-3 text-[14px] font-semibold">Preview unavailable</div>
+    <p class="mt-1 text-[12px] text-secondary-foreground">The card image could not be found.</p>
+  </div>
+
+  <div class="shrink-0 h-9 px-4 flex items-center justify-center border-t border-border bg-background text-[11px] text-secondary-foreground">
+    Rohan Shah <span class="mx-2 text-border">|</span> Esc to close
+  </div>
+</div>
+
+</body>
+</html>

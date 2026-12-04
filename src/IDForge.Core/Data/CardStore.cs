@@ -302,7 +302,7 @@ public sealed class CardStore : IDisposable
     public Employee? FindEmployeeByUid(string uid)
     {
         using var cmd = Conn.CreateCommand();
-        cmd.CommandText = "SELECT * FROM Employees WHERE Uid = $uid AND DeletedAt IS NULL";
+        cmd.CommandText = "SELECT * FROM Employees WHERE Uid = $uid COLLATE NOCASE AND DeletedAt IS NULL";
         cmd.Parameters.AddWithValue("$uid", uid);
         using var r = cmd.ExecuteReader();
         return r.Read() ? ReadEmployee(r) : null;
@@ -688,6 +688,15 @@ public sealed class CardStore : IDisposable
         cmd.ExecuteNonQuery();
     }
 
+    /// <summary>Marks every Open session Completed. Used when the user dismisses
+    /// the resume prompt so older unfinished batches aren't re-offered at startup.</summary>
+    public void CompleteAllOpenBatchSessions()
+    {
+        using var cmd = Conn.CreateCommand();
+        cmd.CommandText = "UPDATE BatchSessions SET Status='Completed' WHERE Status='Open'";
+        cmd.ExecuteNonQuery();
+    }
+
     public List<BatchSession> BatchSessions()
     {
         using var cmd = Conn.CreateCommand();
@@ -911,7 +920,7 @@ public sealed class CardStore : IDisposable
     public Employee? FindEmployeeByUidIncludingDeleted(string uid)
     {
         using var cmd = Conn.CreateCommand();
-        cmd.CommandText = "SELECT * FROM Employees WHERE Uid = $uid";
+        cmd.CommandText = "SELECT * FROM Employees WHERE Uid = $uid COLLATE NOCASE";
         cmd.Parameters.AddWithValue("$uid", uid);
         using var r = cmd.ExecuteReader();
         return r.Read() ? ReadEmployee(r) : null;
@@ -1063,7 +1072,7 @@ public sealed class CardStore : IDisposable
     {
         using var cmd = Conn.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "SELECT * FROM Employees WHERE Uid=$uid";
+        cmd.CommandText = "SELECT * FROM Employees WHERE Uid=$uid COLLATE NOCASE";
         cmd.Parameters.AddWithValue("$uid", uid);
         using var r = cmd.ExecuteReader();
         return r.Read() ? ReadEmployee(r) : null;

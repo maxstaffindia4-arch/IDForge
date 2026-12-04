@@ -1,15 +1,16 @@
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Controls;
+using System.Windows.Media;
 using IDForge.Core.Data;
 using IDForge.Dialogs;
 
 namespace IDForge.Dialogs;
 
 /// <summary>
-/// FIX 5 — full list of saved batches. The header dropdown only shows the
-/// most recent few; this window lists every session (virtualized grid),
-/// marks the current batch, and supports open / rename / delete.
+/// Manage batches window (UX Pilot redesign): title bar + count pill + hint,
+/// styled batch table (Current pill, status pills), empty state, footer
+/// Delete / Rename… / Open / Close. Open / rename / delete per FIX 5.
 /// </summary>
 public partial class ManageBatchesWindow : Window
 {
@@ -31,6 +32,7 @@ public partial class ManageBatchesWindow : Window
         _currentSessionId = currentSessionId;
         _onOpen = onOpen;
         _onCurrentRenamed = onCurrentRenamed;
+        LstBatches.SelectionChanged += (_, _) => UpdateButtons();
         Loaded += (_, _) => Reload();
     }
 
@@ -38,11 +40,20 @@ public partial class ManageBatchesWindow : Window
     {
         public required BatchSession Session { get; init; }
         public required bool IsCurrent { get; init; }
-        public string DisplayName =>
-            IsCurrent ? Session.Name + "  (current)" : Session.Name;
+        public string DisplayName => Session.Name;
         public int RowCount => Session.RowCount;
         public string CreatedText => Session.CreatedAt.LocalDateTime.ToString("dd/MM/yyyy HH:mm");
         public string StatusText => Session.Status == "Open" ? "Open" : "Completed";
+        public string StatusGlyph => Session.Status == "Open" ? "\uF111" : "\uF00C";
+        public Brush StatusBg => Session.Status == "Open"
+            ? new SolidColorBrush(Color.FromRgb(0xDB, 0xEA, 0xFE))
+            : (Brush)new SolidColorBrush(Color.FromRgb(0xF3, 0xF4, 0xF6));
+        public Brush StatusBorder => Session.Status == "Open"
+            ? new SolidColorBrush(Color.FromRgb(0xBF, 0xDB, 0xFE))
+            : (Brush)new SolidColorBrush(Color.FromRgb(0xE5, 0xE7, 0xEB));
+        public Brush StatusFg => Session.Status == "Open"
+            ? new SolidColorBrush(Color.FromRgb(0x25, 0x6C, 0xEB))
+            : (Brush)new SolidColorBrush(Color.FromRgb(0x4B, 0x55, 0x63));
     }
 
     private void Reload()
@@ -50,17 +61,30 @@ public partial class ManageBatchesWindow : Window
         List<BatchSession> sessions;
         try { sessions = _store.BatchSessionSummaries(); }
         catch { sessions = new(); }
-        DgBatches.ItemsSource = sessions.Select(s => new Row
+        var rows = sessions.Select(s => new Row
         {
             Session = s, IsCurrent = s.Id == _currentSessionId
         }).ToList();
+        LstBatches.ItemsSource = rows;
+        TxtCount.Text = rows.Count.ToString();
+        PnlEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        TxtHint.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        UpdateButtons();
     }
 
-    private Row? Selected => DgBatches.SelectedItem as Row;
+    private void UpdateButtons()
+    {
+        var has = LstBatches.SelectedItem is Row;
+        BtnOpen.IsEnabled = has;
+        BtnRename.IsEnabled = has;
+        BtnDelete.IsEnabled = has;
+    }
+
+    private Row? Selected => LstBatches.SelectedItem as Row;
 
     private void BtnOpen_Click(object sender, RoutedEventArgs e) => OpenSelected();
 
-    private void DgBatches_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    private void LstBatches_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is System.Windows.Media.Visual v &&
             v is not System.Windows.Controls.Primitives.ScrollBar)
