@@ -3018,8 +3018,11 @@ public partial class MainWindow : Window
     private void FitWindowToWorkArea()
     {
         var wa = SystemParameters.WorkArea;
-        MaxWidth = wa.Width;
-        MaxHeight = wa.Height;
+        // Do NOT set MaxWidth/MaxHeight here: WPF honours them even when the
+        // window is maximized, so a cap even a few DIPs below the monitor's
+        // work area leaves uncovered strips at the right/bottom edge (visible
+        // at 125% scaling, where WorkArea DIPs round differently). The
+        // Width/Height clamps below still keep the restored size on-screen.
         double maxW = wa.Width * 0.95, maxH = wa.Height * 0.95;
         Width = Math.Max(MinWidth, Math.Min(1080, maxW));
         Height = Math.Max(MinHeight, Math.Min(750, maxH));
