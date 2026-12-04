@@ -1,5 +1,38 @@
 # Changelog
 
+## v1.3.0 — 2026-12-04
+
+### Added
+- **Issue batch dialog** — issuing a batch now shows a summary first: card
+  counts, an amber panel listing rows that will be re-issued, and a mandatory
+  confirmation tick before cards are produced.
+- **Redesigned Help window (F1)** — topic pills (Keyboard shortcuts, Quick
+  start, Troubleshooting), key-cap chips for shortcuts, and a custom title bar.
+- **Redesigned Manage batches window** — row list with Open/Completed status
+  pills, current-batch indicator, and Delete / Rename / Open / Close footer.
+- **Redesigned card preview** — dot-grid stage with the rendered card,
+  letterboxed with a soft shadow, and a "name | Esc to close" footer.
+- **Redesigned Re-issue card dialog** — proper date picker whose calendar
+  disables dates before the last print date, with inline error messages.
+
+### Changed
+- **Dialog standardization** — all dialogs share the AppDialog anatomy
+  (heading → muted sentence → details → buttons) with consistent 440–560px
+  sizing; restore-refusal, delete-old-backups, and card-folder-blocked prompts
+  now list the affected files and offer the right next action.
+- **New card popup modes** — the popup now has explicit mode buttons
+  (Update record / Re-issue card / Cancel for re-issue; Save changes /
+  Re-issue / Cancel for edit) and warns before discarding unsaved changes.
+- **Record dialogs** — Edit record locks the Employee ID with an accent
+  banner; Delete record defaults to the safe "Keep record" choice.
+- **Screen states & messages** — empty/error states and status messages
+  updated to match the new dialog copy.
+
+### Fixed
+- **Resume prompt loop** — clicking Cancel on "Resume unfinished batch?" now
+  completes *all* open batch sessions, so older unfinished batches are never
+  re-offered on the next launch (they remain in Manage batches).
+
 ## v1.2.3 — 2026-11-23
 
 ### Fixed
