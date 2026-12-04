@@ -6,6 +6,12 @@ namespace IDForge.Core;
 /// </summary>
 public static class AppPaths
 {
+    /// <summary>Written into the install folder by the installer — its presence
+    /// next to the exe marks this as the installed copy.</summary>
+    public const string MarkerFileName = "installed.marker";
+    public const string InstalledDirName = "IDForge";
+    public const string DevDirName = "IDForge-Dev";
+
     public static string DataDir { get; } = ResolveDataDir();
     public static string DbPath => Path.Combine(DataDir, "idcard.db");
     public static string PhotosDir => Path.Combine(DataDir, "photos");
@@ -16,20 +22,31 @@ public static class AppPaths
     public static string CleanExitPath => Path.Combine(DataDir, "clean-exit.txt");
 
     private static string ResolveDataDir()
+        => ResolveDataDir(
+            Environment.GetEnvironmentVariable("IDFORGE_DATA_DIR"),
+            AppContext.BaseDirectory,
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+
+    /// <summary>
+    /// IDFORGE_DATA_DIR redirects all mutable state — used by the test
+    /// suite (never touch the owner's real data) and for running a
+    /// portable/scratch instance; it overrides the installed/dev split.
+    /// Otherwise the installed copy (marker file next to the exe, written by
+    /// the installer) uses %LOCALAPPDATA%\IDForge and every other build
+    /// (dev, publish) uses %LOCALAPPDATA%\IDForge-Dev so the two never share
+    /// a database. Parameters are injectable for tests.
+    /// </summary>
+    internal static string ResolveDataDir(string? envDir, string exeDir, string localAppData)
     {
-        // IDFORGE_DATA_DIR redirects all mutable state — used by the test
-        // suite (never touch the owner's real data) and for running a
-        // portable/scratch instance.
-        var env = Environment.GetEnvironmentVariable("IDFORGE_DATA_DIR");
-        if (!string.IsNullOrWhiteSpace(env))
+        if (!string.IsNullOrWhiteSpace(envDir))
         {
-            var dir0 = Path.GetFullPath(env);
+            var dir0 = Path.GetFullPath(envDir);
             Directory.CreateDirectory(dir0);
             return dir0;
         }
-        var dir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "IDForge");
+        var name = File.Exists(Path.Combine(exeDir, MarkerFileName))
+            ? InstalledDirName : DevDirName;
+        var dir = Path.Combine(localAppData, name);
         Directory.CreateDirectory(dir);
         return dir;
     }

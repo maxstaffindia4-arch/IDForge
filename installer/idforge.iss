@@ -32,7 +32,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional icons:"
 
 [Files]
-Source: "..\publish\idforge\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb,crash.log,idcard.db,settings.json"
+Source: "installed.marker"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\publish\idforge\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb,crash.log,idcard.db,idcard.db-wal,idcard.db-shm,idcard.db-journal,settings.json,config.json,clean-exit.txt,newcard_draft.json,batch_*.log,photos\*,cards\*,backups\*,output\*"
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
