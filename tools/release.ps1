@@ -81,6 +81,28 @@ foreach ($f in @("coreclr.dll", "hostfxr.dll", "IDForge.exe")) {
 }
 Info "Self-contained verified (includedFrameworks + coreclr/hostfxr present)"
 
+# --- 3b. no user data in the payload ------------------------------------------
+# The app creates its database/photos/backups in %LOCALAPPDATA%\IDForge at
+# runtime; none of it may ship inside the installer.
+$dataPatterns = @("*.db", "*.db-wal", "*.db-shm", "*.db-journal")
+$dataDirs = @("photos", "cards", "backups", "output")
+$leaked = Get-ChildItem $pubDir -Recurse -File | Where-Object {
+    $n = $_.Name.ToLowerInvariant()
+    $hit = $false
+    foreach ($p in $dataPatterns) { if ($n -like $p.ToLowerInvariant()) { $hit = $true; break } }
+    if (-not $hit) {
+        $rel = $_.FullName.Substring($pubDir.Length).TrimStart('\')
+        $top = ($rel -split '\\')[0].ToLowerInvariant()
+        if ($dataDirs -contains $top) { $hit = $true }
+    }
+    $hit
+}
+if ($leaked) {
+    $names = ($leaked | Select-Object -First 10 | ForEach-Object { $_.FullName.Substring($root.Length).TrimStart('\') }) -join ", "
+    Fail "User-data files found in publish output (must never ship): $names"
+}
+Info "No data files in publish output."
+
 # --- 4. compile installer -----------------------------------------------------
 $iscc = $null
 foreach ($cand in @(
