@@ -1,0 +1,129 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+                    xmlns:chrome="clr-namespace:IDForge.Controls">
+    <!-- Shared window chrome (CUSTOM_CHROME_PLAN). Native DWM shadow and
+         rounded corners come from GlassFrameThickness="1" — no
+         AllowsTransparency, no painted shadow. -->
+
+    <!-- Caption button: 46x36, clickable inside the WindowChrome caption.
+         Hover/pressed fills use the shared colour tokens; IsClose swaps the
+         hover fill to the destructive red. -->
+    <Style x:Key="ChromeButtonStyle" TargetType="chrome:ChromeButton">
+        <Setter Property="Width" Value="46"/>
+        <Setter Property="Height" Value="36"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+        <Setter Property="FontFamily" Value="{StaticResource IconFont}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="chrome:ChromeButton">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}">
+                        <ContentPresenter x:Name="Glyph" HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <!-- FA window-minimize draws its bar low in the em
+                             square; nudge it up so all three glyphs share a
+                             common optical centre. -->
+                        <Trigger Property="Tag" Value="min">
+                            <Setter TargetName="Glyph" Property="RenderTransform">
+                                <Setter.Value>
+                                    <TranslateTransform Y="-4"/>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background"
+                                    Value="{StaticResource SecondaryBrush}"/>
+                            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background"
+                                    Value="{StaticResource BorderBrush}"/>
+                        </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsMouseOver" Value="True"/>
+                                <Condition Property="chrome:ChromeButton.IsClose" Value="True"/>
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Bd" Property="Background"
+                                    Value="{StaticResource ErrorBrush}"/>
+                            <Setter Property="Foreground" Value="{StaticResource WhiteBrush}"/>
+                        </MultiTrigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsPressed" Value="True"/>
+                                <Condition Property="chrome:ChromeButton.IsClose" Value="True"/>
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Bd" Property="Background"
+                                    Value="{StaticResource ErrorBrush}"/>
+                            <Setter Property="Foreground" Value="{StaticResource WhiteBrush}"/>
+                        </MultiTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Title bar: 36 px row — app icon, window title (bound to Window.Title),
+         minimise / maximise-restore / close buttons. Apply to a ContentControl. -->
+    <Style x:Key="ChromeTitleBar" TargetType="ContentControl">
+        <Setter Property="Height" Value="36"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="IsTabStop" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Border Background="{StaticResource BackgroundBrush}"
+                            BorderBrush="{StaticResource BorderBrush}"
+                            BorderThickness="0,0,0,1">
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                        Margin="14,0,0,0">
+                                <Image Source="pack://application:,,,/IDForge;component/app.ico"
+                                       Width="16" Height="16" VerticalAlignment="Center"/>
+                                <TextBlock VerticalAlignment="Center" Margin="8,0,0,0"
+                                           FontSize="12" FontWeight="Medium"
+                                           Foreground="{StaticResource TextBrush}"
+                                           TextTrimming="CharacterEllipsis"
+                                           Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <chrome:ChromeButton Tag="min" Content="&#xF2D1;"
+                                                     ToolTip="Minimise"
+                                                     Style="{StaticResource ChromeButtonStyle}"/>
+                                <chrome:ChromeButton Tag="max" Content="&#xF2D0;"
+                                                     ToolTip="Maximise"
+                                                     Style="{StaticResource ChromeButtonStyle}"/>
+                                <chrome:ChromeButton Tag="close" Content="&#xF00D;"
+                                                     IsClose="True" ToolTip="Close"
+                                                     Style="{StaticResource ChromeButtonStyle}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Main window chrome: standard resizable window behaviour (min/max/
+         restore/close, snap, taskbar) with a custom 36 px caption. -->
+    <Style x:Key="MainWindowChrome" TargetType="Window">
+        <Setter Property="WindowStyle" Value="None"/>
+        <Setter Property="AllowsTransparency" Value="False"/>
+        <Setter Property="ResizeMode" Value="CanResize"/>
+        <Setter Property="shell:WindowChrome.WindowChrome">
+            <Setter.Value>
+                <shell:WindowChrome CaptionHeight="36" ResizeBorderThickness="6"
+                                    GlassFrameThickness="1" CornerRadius="0"
+                                    UseAeroCaptionButtons="False"/>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

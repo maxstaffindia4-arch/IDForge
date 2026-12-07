@@ -34,6 +34,7 @@
                 </StackPanel>
                 <Button HorizontalAlignment="Right" Width="40" BorderThickness="0"
                         Background="Transparent" Cursor="Hand" Click="BtnClose_Click"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True"
                         ToolTip="Close">
                     <TextBlock Text="&#xF00D;" FontFamily="{StaticResource IconFont}"
                                FontSize="12" Foreground="{StaticResource MutedBrush}"/>

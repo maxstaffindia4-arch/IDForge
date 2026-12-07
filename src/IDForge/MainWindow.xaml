@@ -8,6 +8,7 @@
         Icon="pack://application:,,,/IDForge;component/app.ico"
         MinWidth="860" MinHeight="620"
         Background="{StaticResource BackgroundBrush}"
+        Style="{StaticResource MainWindowChrome}"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         WindowStartupLocation="CenterScreen"
         SizeChanged="Window_SizeChanged" KeyDown="Window_KeyDown">
@@ -252,11 +253,14 @@
          Help/About live in the nav rail. -->
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0">
+        <ContentControl Grid.Row="0" Style="{StaticResource ChromeTitleBar}"/>
+
+        <Grid Grid.Row="1">
             <!-- Both children share the single cell: NavCol floats over
                  PagesHost (Panel.ZIndex) instead of sitting in a column.
                  A zero-width column used to clip NavCol to 0 px — WPF's
@@ -2709,7 +2713,7 @@
         </Grid>
 
         <!-- ============ STATUS BAR (§4.4) ============ -->
-        <Border Grid.Row="1" Height="28" Background="{StaticResource SidebarBrush}"
+        <Border Grid.Row="2" Height="28" Background="{StaticResource SidebarBrush}"
                 BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
             <DockPanel Margin="12,0">
                 <!-- FIX 4: About link removed — version text is right-aligned,
