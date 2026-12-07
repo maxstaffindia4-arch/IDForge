@@ -16,7 +16,7 @@ public partial class CardPreviewWindow : Window
     {
         InitializeComponent();
         _name = title;
-        TxtTitle.Text = $"Card preview — {title}";
+        Title = $"Card preview — {title}";
         TxtFooter.Text = $"{title}  |  Esc to close";
         try
         {

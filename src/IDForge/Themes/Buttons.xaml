@@ -1,18 +1,11 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!-- Button styles. Heights: 40 main action, 36 default, 32 compact.
          Red only for errors/destructive; destructive solid only in dialogs. -->
 
     <DropShadowEffect x:Key="KnobShadow" BlurRadius="2" ShadowDepth="1"
                       Opacity="0.35" Color="Black" Direction="270"/>
 
-    <!-- Shared chrome for redesigned windows/dialogs: keeps native resize
-         borders + drop shadow, removes caption buttons so the custom 36px
-         title bar can act as the caption (drag + double-click maximize). -->
-    <shell:WindowChrome x:Key="DialogChrome" CaptionHeight="36"
-                        ResizeBorderThickness="6" GlassFrameThickness="0"
-                        CornerRadius="0" UseAeroCaptionButtons="False"/>
     <DropShadowEffect x:Key="DialogShadow" BlurRadius="14" ShadowDepth="0"
                       Opacity="0.28" Color="Black" Direction="270"/>
 

@@ -274,6 +274,128 @@ public class ChromeTests
         });
     }
 
+    // ---------- Phase 3: fixed dialogs (CUSTOM_CHROME_PLAN §6) ----------
+
+    private static IEnumerable<Window> FixedDialogs()
+    {
+        WpfTestHost.EnsureApp();
+        yield return new HelpWindow();
+        var store = new CardStore(Path.Combine(Path.GetTempPath(),
+            "idforge-chrome3-" + Guid.NewGuid().ToString("N") + ".db"));
+        yield return new ManageBatchesWindow(null!, store, 0, _ => { });
+        yield return new CardPreviewWindow("does-not-exist.png", "test");
+        yield return new ReissueDialog("h", "b", DateOnly.FromDateTime(DateTime.Today), _ => null);
+        yield return new IssueBatchDialog("test", 3, 3, 0, Array.Empty<string>());
+        yield return new AppDialog { Title = "fixed" };
+    }
+
+    [Fact]
+    public void Fixed_Dialogs_Use_PopupWindowChrome_Close_Only()
+    {
+        WpfSta.Run(() =>
+        {
+            foreach (var win in FixedDialogs())
+            {
+                try
+                {
+                    win.Show();
+                    win.UpdateLayout();
+                    AssertPopupChrome(win);
+                    var min = FindChromeButton(win, "min");
+                    var max = FindChromeButton(win, "max");
+                    var close = FindChromeButton(win, "close");
+                    Assert.NotNull(min);
+                    Assert.NotNull(max);
+                    Assert.NotNull(close);
+                    Assert.Equal(Visibility.Collapsed, min!.Visibility);
+                    Assert.Equal(Visibility.Collapsed, max!.Visibility);
+                    Assert.Equal(Visibility.Visible, close!.Visibility);
+                }
+                finally { try { win.Close(); } catch { } }
+            }
+        });
+    }
+
+    [Fact]
+    public void Fixed_Dialogs_Close_Button_Closes_Window()
+    {
+        WpfSta.Run(() =>
+        {
+            foreach (var win in FixedDialogs())
+            {
+                var closed = false;
+                win.Closed += (_, _) => closed = true;
+                try
+                {
+                    win.Show();
+                    win.UpdateLayout();
+                    FindChromeButton(win, "close")!.PerformAction();
+                    Assert.True(closed, $"{win.GetType().Name} did not close");
+                }
+                finally { try { win.Close(); } catch { } }
+            }
+        });
+    }
+
+    [Fact]
+    public void Fixed_Dialogs_Buttons_Visible_At_Small_Size()
+    {
+        WpfSta.Run(() =>
+        {
+            foreach (var win in FixedDialogs())
+            {
+                try
+                {
+                    win.Show();
+                    win.UpdateLayout();
+                    var buttons = VisualChildren<Button>(win)
+                        .Where(b => b.ActualWidth > 0 &&
+                                    b.ActualHeight > 0 &&
+                                    b.Visibility == Visibility.Visible)
+                        .ToList();
+                    Assert.NotEmpty(buttons);
+                    // Footer action buttons must not be clipped at 860x620.
+                    // CardPreviewWindow is a tall preview surface by design
+                    // (480x720) — its footer is a caption, not buttons.
+                    if (win is not CardPreviewWindow)
+                    {
+                        var wl = win.PointToScreen(new Point(0, 0));
+                        var wr = win.PointToScreen(new Point(win.ActualWidth, win.ActualHeight));
+                        Assert.True(wr.X - wl.X <= 870, $"{win.GetType().Name} wider than 870px");
+                        Assert.True(wr.Y - wl.Y <= 630, $"{win.GetType().Name} taller than 630px");
+                    }
+                }
+                finally { try { win.Close(); } catch { } }
+            }
+        });
+    }
+
+    [Fact]
+    public void Fixed_Dialogs_SizeToContent_Height_Is_Stable()
+    {
+        WpfSta.Run(() =>
+        {
+            // Issue batch, Re-issue and AppDialog all size to content height —
+            // WindowChrome + SizeToContent is the plan's flagged loop risk.
+            foreach (var win in FixedDialogs().Where(w =>
+                         w.SizeToContent == SizeToContent.Height))
+            {
+                try
+                {
+                    win.Show();
+                    win.UpdateLayout();
+                    var h1 = win.ActualHeight;
+                    win.UpdateLayout();
+                    var h2 = win.ActualHeight;
+                    Assert.Equal(h1, h2);
+                    Assert.True(h2 > 100 && h2 < 2000,
+                        $"{win.GetType().Name} unstable/absurd height {h2}");
+                }
+                finally { try { win.Close(); } catch { } }
+            }
+        });
+    }
+
     [Fact]
     public void AppDialog_Esc_Still_Closes()
     {
