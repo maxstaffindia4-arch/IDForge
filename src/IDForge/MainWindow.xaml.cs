@@ -3023,6 +3023,7 @@ public partial class MainWindow : Window
         var dlg = new IDForge.Dialogs.AppDialog
         {
             Owner = this, Title = "IDForge", Heading = $"IDForge {version}",
+            Sentence = $"Created by {AppInfo.CreatorName}",
             Width = 440
         };
         dlg.SetBodyText(
