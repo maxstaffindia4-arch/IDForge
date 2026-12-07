@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using IDForge;
+using IDForge.Controls;
 using IDForge.Core;
 using IDForge.Core.Data;
 using Xunit;
@@ -49,6 +50,16 @@ public class RecordsParityTests
     private static List<MainWindow.RecordRow> Rows(MainWindow w)
         => ((DataGrid)w.FindName("LstRecords")!).Items
             .OfType<MainWindow.RecordRow>().ToList();
+
+    private static IEnumerable<T> VisualChildren<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T t) yield return t;
+            foreach (var d in VisualChildren<T>(child)) yield return d;
+        }
+    }
 
     private static bool IsDescendantOf(DependencyObject node, DependencyObject root)
     {
@@ -150,6 +161,12 @@ public class RecordsParityTests
                     // the page itself must still be reparented inside it.
                     Assert.True(IsDescendantOf(page, (DependencyObject)popup!.Content!),
                         "PageNewCard should be inside the popup chrome");
+                    // Phase 2 chrome: the popup caption carries min/max/close.
+                    var cap = VisualChildren<ChromeButton>((DependencyObject)popup.Content!)
+                        .Select(b => b.Tag as string).ToList();
+                    Assert.Contains("min", cap);
+                    Assert.Contains("max", cap);
+                    Assert.Contains("close", cap);
                     Assert.Equal("Popup Reissue Target", w.TxtName.Text);
                     Assert.Equal(row.Emp.Uid, w.TxtUid.Text);
                     Assert.Equal(today.ToDateTime(TimeOnly.MinValue),

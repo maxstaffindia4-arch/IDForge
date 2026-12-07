@@ -4,6 +4,7 @@
         xmlns:core="clr-namespace:IDForge.Core;assembly=IDForge.Core"
         xmlns:controls="clr-namespace:IDForge.Controls"
         xmlns:local="clr-namespace:IDForge"
+        Style="{StaticResource PopupWindowChrome}"
         Title="IDForge — Review" Width="1280" Height="800"
         MinWidth="860" MinHeight="620"
         WindowStartupLocation="CenterOwner"
@@ -200,12 +201,15 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
+        <ContentControl Grid.Row="0" Style="{StaticResource ChromeTitleBar}"/>
+
         <!-- ===================== HEADER ===================== -->
-        <Border Grid.Row="0" Padding="20,12"
+        <Border Grid.Row="1" Padding="20,12"
                 Background="{StaticResource BackgroundBrush}"
                 BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
             <Grid>
@@ -268,7 +272,7 @@
         </Border>
 
         <!-- ===================== BODY ===================== -->
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="ColList"    Width="272"/>
                 <ColumnDefinition Width="*" MinWidth="300"/>
@@ -541,7 +545,7 @@
         </Grid>
 
         <!-- ===================== FOOTER ===================== -->
-        <Border Grid.Row="2" Padding="16,10"
+        <Border Grid.Row="3" Padding="16,10"
                 Background="{StaticResource BackgroundBrush}"
                 BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
             <Grid>
@@ -601,5 +605,12 @@
                 </Button>
             </Grid>
         </Border>
+
+        <!-- 1px window edge: the DWM shadow alone doesn't define the popup
+             boundary against the light main window. Overlay, no layout.
+             (Rectangle, not Border — an empty Border doesn't render.) -->
+        <Rectangle Grid.Row="0" Grid.RowSpan="4" RadiusX="7" RadiusY="7"
+                   Stroke="{StaticResource ChromeEdgeBrush}" StrokeThickness="1.5"
+                   Fill="Transparent" IsHitTestVisible="False"/>
     </Grid>
 </Window>

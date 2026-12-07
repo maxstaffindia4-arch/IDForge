@@ -3,9 +3,16 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="" Width="480" MinWidth="440" MaxWidth="560"
         SizeToContent="Height"
+        Style="{StaticResource PopupWindowChrome}"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         Background="{StaticResource PanelLightBrush}">
-    <Border Padding="20,18" Background="White">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <ContentControl Grid.Row="0" Style="{StaticResource ChromeTitleBar}"/>
+        <Border Grid.Row="1" Padding="20,18" Background="White">
         <StackPanel>
             <TextBlock x:Name="TxtHeading" Style="{StaticResource DialogTitle}"
                        TextWrapping="Wrap"/>
@@ -17,5 +24,10 @@
             <StackPanel x:Name="ButtonsHost" Orientation="Horizontal"
                         HorizontalAlignment="Right" Margin="0,18,0,0"/>
         </StackPanel>
-    </Border>
+        </Border>
+        <!-- 1px window edge overlay (see Chrome.xaml PopupWindowChrome note) -->
+        <Rectangle Grid.Row="0" Grid.RowSpan="2" RadiusX="7" RadiusY="7"
+                   Stroke="{StaticResource ChromeEdgeBrush}" StrokeThickness="1.5"
+                   Fill="Transparent" IsHitTestVisible="False"/>
+    </Grid>
 </Window>

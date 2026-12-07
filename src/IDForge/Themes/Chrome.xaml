@@ -121,9 +121,17 @@
         <Setter Property="shell:WindowChrome.WindowChrome">
             <Setter.Value>
                 <shell:WindowChrome CaptionHeight="36" ResizeBorderThickness="6"
-                                    GlassFrameThickness="1" CornerRadius="0"
+                                    GlassFrameThickness="1" CornerRadius="8"
                                     UseAeroCaptionButtons="False"/>
             </Setter.Value>
         </Setter>
     </Style>
+
+    <!-- Popup chrome: same caption/resize metrics as the main window, for
+         resizable secondary windows (New card popup, Review, Deleted
+         records, AppDialog crash report). Window.BorderBrush does not
+         render under WindowChrome, so each window draws its own 1px
+         ChromeEdgeBrush frame overlay (see the window XAML). The native
+         DWM shadow alone is too subtle to define the popup edge. -->
+    <Style x:Key="PopupWindowChrome" TargetType="Window" BasedOn="{StaticResource MainWindowChrome}"/>
 </ResourceDictionary>

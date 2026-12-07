@@ -9,6 +9,8 @@
     <SolidColorBrush x:Key="TextBrush" Color="#333333"/>
     <SolidColorBrush x:Key="MutedBrush" Color="#6B7280"/>
     <SolidColorBrush x:Key="BorderBrush" Color="#E5E7EB"/>
+    <!-- 1px frame drawn by custom-chrome popup windows (Chrome.xaml note) -->
+    <SolidColorBrush x:Key="ChromeEdgeBrush" Color="#D1D5DB"/>
     <SolidColorBrush x:Key="PanelBrush" Color="#F3F4F6"/>
     <SolidColorBrush x:Key="PanelLightBrush" Color="#F9FAFB"/>
     <SolidColorBrush x:Key="FocusRingBrush" Color="#3B82F6"/>

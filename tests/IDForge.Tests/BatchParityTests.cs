@@ -83,9 +83,11 @@ public class BatchParityTests
 
     private static Rect OnScreenRect(FrameworkElement el, Window win)
     {
+        // Client-area coordinates: TransformToAncestor(window) already yields
+        // position relative to the window's top-left, so no screen offset.
         var r = el.TransformToAncestor(win).TransformBounds(
             new Rect(0, 0, el.ActualWidth, el.ActualHeight));
-        return new Rect(r.X + win.Left, r.Y + win.Top, r.Width, r.Height);
+        return r;
     }
 
     /// <summary>Adds a content row directly (bypasses the store) with a status.</summary>
@@ -124,7 +126,7 @@ public class BatchParityTests
                         Assert.True(el!.IsVisible, $"{name} not visible at {w}x{h}");
                         var r = OnScreenRect(el, win);
                         Assert.True(r.Width > 0 && r.Height > 0, $"{name} empty rect at {w}x{h}");
-                        Assert.True(r.Right <= win.Width + 1 && r.Bottom <= win.Height + 1,
+                        Assert.True(r.Right <= win.ActualWidth + 1 && r.Bottom <= win.ActualHeight + 1,
                             $"{name} outside window at {w}x{h}: {r}");
                     }
                 }
@@ -319,7 +321,7 @@ public class BatchParityTests
                         Assert.True(el!.IsVisible, $"{name} not visible at {w}x{h}");
                         var r = OnScreenRect(el, win);
                         Assert.True(r.Width > 0 && r.Height > 0, $"{name} empty rect at {w}x{h}");
-                        Assert.True(r.Right <= win.Width + 1 && r.Bottom <= win.Height + 1,
+                        Assert.True(r.Right <= win.ActualWidth + 1 && r.Bottom <= win.ActualHeight + 1,
                             $"{name} outside window at {w}x{h}: {r}");
                     }
                     // no toolbar button text clipped: the inner TextBlock must fit

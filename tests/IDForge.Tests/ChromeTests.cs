@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -140,6 +141,160 @@ public class ChromeTests
                 finally { win.Close(); }
             }
             finally { AppSettings.WindowBounds = saved; }
+        });
+    }
+
+    // ---------- Phase 2: resizable popups (CUSTOM_CHROME_PLAN §5) ----------
+
+    private static void AssertPopupChrome(Window win)
+    {
+        Assert.Equal(WindowStyle.None, win.WindowStyle);
+        var chrome = System.Windows.Shell.WindowChrome.GetWindowChrome(win);
+        Assert.NotNull(chrome);
+        Assert.Equal(new Thickness(1), chrome!.GlassFrameThickness);
+        Assert.Equal(36, chrome.CaptionHeight);
+    }
+
+    [Fact]
+    public void Popup_Windows_Use_PopupWindowChrome()
+    {
+        WpfSta.Run(() =>
+        {
+            var owner = FixPassTests.NewWindow();
+            var db = Path.Combine(Path.GetTempPath(),
+                "idforge-chrome2-" + Guid.NewGuid().ToString("N") + ".db");
+            using var svc = new CardService(db);
+            var crashLog = Path.Combine(Path.GetTempPath(),
+                "idforge-chrome-crash-" + Guid.NewGuid().ToString("N") + ".log");
+            File.WriteAllText(crashLog, "test crash\n");
+            var review = new ReviewWindow(owner,
+                new System.Collections.ObjectModel.ObservableCollection<BatchRow>());
+            var deleted = new DeletedRecordsWindow(svc);
+            var crash = AppDialog.BuildCrashReport(null, crashLog);
+            // NewCardPopupWindow's title bar is added by MainWindow's
+            // BuildPopupChrome; here we assert the window-level chrome.
+            var popup = new NewCardPopupWindow();
+            var fixedDlg = new AppDialog { Title = "fixed" };
+            try
+            {
+                foreach (var win in new Window[] { popup, review, deleted, crash, fixedDlg })
+                {
+                    win.Show();
+                    win.UpdateLayout();
+                    AssertPopupChrome(win);
+                    win.Close();
+                }
+            }
+            finally
+            {
+                try { popup.Close(); } catch { }
+                try { review.Close(); } catch { }
+                try { deleted.Close(); } catch { }
+                try { crash.Close(); } catch { }
+                try { fixedDlg.Close(); } catch { }
+                owner.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Popup_Caption_Buttons_Min_Max_Close_Work()
+    {
+        WpfSta.Run(() =>
+        {
+            var owner = FixPassTests.NewWindow();
+            var db = Path.Combine(Path.GetTempPath(),
+                "idforge-chrome3-" + Guid.NewGuid().ToString("N") + ".db");
+            using var svc = new CardService(db);
+            var review = new ReviewWindow(owner,
+                new System.Collections.ObjectModel.ObservableCollection<BatchRow>());
+            var deleted = new DeletedRecordsWindow(svc);
+            foreach (var win in new Window[] { review, deleted })
+            {
+                try
+                {
+                    win.Show();
+                    win.UpdateLayout();
+                    var min = FindChromeButton(win, "min");
+                    var max = FindChromeButton(win, "max");
+                    var close = FindChromeButton(win, "close");
+                    Assert.NotNull(min);
+                    Assert.NotNull(max);
+                    Assert.NotNull(close);
+                    Assert.Equal(Visibility.Visible, min!.Visibility);
+                    Assert.Equal(Visibility.Visible, max!.Visibility);
+
+                    max.PerformAction();
+                    Assert.Equal(WindowState.Maximized, win.WindowState);
+                    max.PerformAction();
+                    Assert.Equal(WindowState.Normal, win.WindowState);
+                }
+                finally { try { win.Close(); } catch { } }
+            }
+            owner.Close();
+        });
+    }
+
+    [Fact]
+    public void AppDialog_NoResize_Shows_Close_Only_CrashReport_Shows_All()
+    {
+        WpfSta.Run(() =>
+        {
+            var fixedDlg = new AppDialog { Title = "fixed" };
+            var crashLog = Path.Combine(Path.GetTempPath(),
+                "idforge-chrome-crash2-" + Guid.NewGuid().ToString("N") + ".log");
+            File.WriteAllText(crashLog, "test crash\n");
+            var crash = AppDialog.BuildCrashReport(null, crashLog);
+            try
+            {
+                fixedDlg.Show();
+                fixedDlg.UpdateLayout();
+                var fmin = FindChromeButton(fixedDlg, "min");
+                var fmax = FindChromeButton(fixedDlg, "max");
+                var fclose = FindChromeButton(fixedDlg, "close");
+                Assert.NotNull(fmin); Assert.NotNull(fmax); Assert.NotNull(fclose);
+                Assert.Equal(Visibility.Collapsed, fmin!.Visibility);
+                Assert.Equal(Visibility.Collapsed, fmax!.Visibility);
+                Assert.Equal(Visibility.Visible, fclose!.Visibility);
+
+                crash.Show();
+                crash.UpdateLayout();
+                Assert.Equal(Visibility.Visible,
+                    FindChromeButton(crash, "min")!.Visibility);
+                Assert.Equal(Visibility.Visible,
+                    FindChromeButton(crash, "max")!.Visibility);
+                Assert.Equal(Visibility.Visible,
+                    FindChromeButton(crash, "close")!.Visibility);
+            }
+            finally
+            {
+                try { fixedDlg.Close(); } catch { }
+                try { crash.Close(); } catch { }
+            }
+        });
+    }
+
+    [Fact]
+    public void AppDialog_Esc_Still_Closes()
+    {
+        WpfSta.Run(() =>
+        {
+            var dlg = new AppDialog { Title = "esc" };
+            try
+            {
+                dlg.Show();
+                dlg.UpdateLayout();
+                var src = PresentationSource.FromVisual(dlg);
+                Assert.NotNull(src);
+                var closed = false;
+                dlg.Closed += (_, _) => closed = true;
+                dlg.RaiseEvent(new System.Windows.Input.KeyEventArgs(
+                    System.Windows.Input.Keyboard.PrimaryDevice, src, 0,
+                    System.Windows.Input.Key.Escape)
+                { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent });
+                Assert.True(closed);
+            }
+            finally { try { dlg.Close(); } catch { } }
         });
     }
 }

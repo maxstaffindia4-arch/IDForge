@@ -2182,8 +2182,15 @@ public partial class MainWindow : Window
     {
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var chrome = new ContentControl
+        {
+            Style = (Style)FindResource("ChromeTitleBar")
+        };
+        root.Children.Add(chrome);
 
         var banner = new Border
         {
@@ -2199,10 +2206,10 @@ public partial class MainWindow : Window
                 ? "The printed card doesn't match this record. Re-issue to print a corrected card."
                 : "Details updated — the printed card shows old details until re-issued."
         };
-        Grid.SetRow(banner, 0);
+        Grid.SetRow(banner, 1);
         root.Children.Add(banner);
 
-        Grid.SetRow(PageNewCard, 1);
+        Grid.SetRow(PageNewCard, 2);
         root.Children.Add(PageNewCard);
 
         var bar = new Border
@@ -2235,8 +2242,24 @@ public partial class MainWindow : Window
         }
         buttons.Children.Add(MakePopupButton("Cancel", onClick: () => PopupCancel(popup)));
         bar.Child = buttons;
-        Grid.SetRow(bar, 2);
+        Grid.SetRow(bar, 3);
         root.Children.Add(bar);
+
+        // 1px window edge overlay — the DWM shadow alone doesn't define the
+        // popup boundary against the light main window (Chrome.xaml note).
+        // Rectangle, not Border — an empty Border doesn't render its stroke.
+        var edge = new System.Windows.Shapes.Rectangle
+        {
+            Stroke = (Brush)FindResource("ChromeEdgeBrush"),
+            StrokeThickness = 1.5,
+            Fill = Brushes.Transparent,
+            IsHitTestVisible = false,
+            RadiusX = 7,
+            RadiusY = 7
+        };
+        Grid.SetRow(edge, 0);
+        Grid.SetRowSpan(edge, 4);
+        root.Children.Add(edge);
         return root;
     }
 

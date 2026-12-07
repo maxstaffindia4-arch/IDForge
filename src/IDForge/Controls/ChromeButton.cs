@@ -40,6 +40,10 @@ public class ChromeButton : Button
         if (_window != null) _window.StateChanged -= Window_StateChanged;
         _window = w;
         _window.StateChanged += Window_StateChanged;
+        // Fixed-size dialogs get a close-only caption: minimise and
+        // maximise/restore would be dead buttons on a NoResize window.
+        if (w.ResizeMode == ResizeMode.NoResize && Tag is "min" or "max")
+            Visibility = Visibility.Collapsed;
         if (Tag as string == "max") UpdateMaxGlyph();
     }
 

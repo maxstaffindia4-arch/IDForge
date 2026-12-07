@@ -1,11 +1,10 @@
 <Window x:Class="IDForge.Dialogs.HelpWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Help" Width="680" Height="520" MinWidth="480" MinHeight="360"
-        WindowStyle="None" ResizeMode="CanResizeWithGrip"
+        ResizeMode="NoResize"
+        Style="{StaticResource PopupWindowChrome}"
         WindowStartupLocation="CenterOwner"
-        shell:WindowChrome.WindowChrome="{StaticResource DialogChrome}"
         Background="{StaticResource BackgroundBrush}"
         FontFamily="{StaticResource AppFontFamily}"
         UseLayoutRounding="True" SnapsToDevicePixels="True">
@@ -19,26 +18,7 @@
         </Grid.RowDefinitions>
 
         <!-- title bar -->
-        <Border Grid.Row="0" Background="White" CornerRadius="6,6,0,0"
-                BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
-            <Grid>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
-                            Margin="12,0,0,0">
-                    <TextBlock Text="&#xF059;" FontFamily="{StaticResource IconFont}"
-                               FontSize="13" Foreground="{StaticResource PrimaryBrush}"
-                               VerticalAlignment="Center"/>
-                    <TextBlock Text="Help" FontSize="12" FontWeight="Medium"
-                               VerticalAlignment="Center" Margin="8,0,0,0"/>
-                </StackPanel>
-                <Button HorizontalAlignment="Right" Width="40" BorderThickness="0"
-                        Background="Transparent" Cursor="Hand" Click="Close_Click"
-                        shell:WindowChrome.IsHitTestVisibleInChrome="True"
-                        ToolTip="Close">
-                    <TextBlock Text="&#xF00D;" FontFamily="{StaticResource IconFont}"
-                               FontSize="12" Foreground="{StaticResource MutedBrush}"/>
-                </Button>
-            </Grid>
-        </Border>
+        <ContentControl Grid.Row="0" Style="{StaticResource ChromeTitleBar}"/>
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
@@ -110,5 +90,9 @@
                 </Border>
             </Grid>
         </Grid>
+        <!-- 1px window edge overlay (see Chrome.xaml PopupWindowChrome note) -->
+        <Rectangle Grid.Row="0" Grid.RowSpan="2" RadiusX="7" RadiusY="7"
+                   Stroke="{StaticResource ChromeEdgeBrush}" StrokeThickness="1.5"
+                   IsHitTestVisible="False"/>
     </Grid>
 </Window>
