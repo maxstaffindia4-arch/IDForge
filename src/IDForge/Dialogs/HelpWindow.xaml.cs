@@ -154,6 +154,4 @@ public partial class HelpWindow : Window
         if (e.Key == Key.Escape) { Close(); e.Handled = true; }
         base.OnPreviewKeyDown(e);
     }
-
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
 }

@@ -396,6 +396,40 @@ public class ChromeTests
         });
     }
 
+    /// <summary>Phase 4 (CUSTOM_CHROME_PLAN §7): every window XAML must use the
+    /// shared chrome styles — the old hand-rolled 36px title-bar markup
+    /// (white rounded Border + icon + single close Button) must not return.</summary>
+    [Fact]
+    public void No_Old_TitleBar_Markup_In_Window_Xaml()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,
+            "..", "..", "..", "..", ".."));
+        var dir = Path.Combine(root, "src", "IDForge");
+        var windows = Directory.EnumerateFiles(dir, "*.xaml", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                     && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .Select(f => (File: f, Text: File.ReadAllText(f)))
+            .Where(x => x.Text.Contains("<Window"))
+            .ToList();
+        Assert.NotEmpty(windows);
+
+        var oldMarkers = new[]
+        {
+            "CornerRadius=\"6,6,0,0\"",          // old title-bar Border
+            "WindowChrome.WindowChrome=",         // direct chrome, bypassing styles
+            "IsHitTestVisibleInChrome=\"True\"",   // hand-placed close buttons
+        };
+        foreach (var (file, text) in windows)
+        {
+            foreach (var marker in oldMarkers)
+                Assert.DoesNotContain(marker, text);
+            // Every window uses a shared chrome style (NewCardPopupWindow gets
+            // its caption from MainWindow.BuildPopupChrome — style only here).
+            Assert.True(text.Contains("PopupWindowChrome") || text.Contains("MainWindowChrome"),
+                $"{Path.GetFileName(file)} has no shared chrome style");
+        }
+    }
+
     [Fact]
     public void AppDialog_Esc_Still_Closes()
     {

@@ -40,5 +40,4 @@ public partial class CardPreviewWindow : Window
         base.OnPreviewKeyDown(e);
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
 }

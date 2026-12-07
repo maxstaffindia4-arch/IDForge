@@ -32,8 +32,6 @@ public partial class ReissueDialog : Window
         _guard = guard;
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
-
     private void Calendar_Click(object sender, RoutedEventArgs e)
         => PopupCal.IsOpen = !PopupCal.IsOpen;
 
