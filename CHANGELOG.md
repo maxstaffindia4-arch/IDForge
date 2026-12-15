@@ -1,5 +1,31 @@
 # Changelog
 
+## v1.4.0 — 2026-12-15
+
+### Added
+- **Backup manager window** — Tools → Restore / Settings → Restore… now opens
+  a list of all `*.idbackup` files (newest first) with per-row Restore, Rename,
+  and Delete, plus "Restore from file…" and "Back up now". File details
+  (cards/photos/images/size) load in the background; the table fits at any
+  window width with a computed minimum size and no horizontal scrolling.
+- **Custom window chrome everywhere** — main window and every dialog share a
+  rounded title bar with icon, title, and close button; resizable dialogs get
+  resize grips.
+- **Manage batches: multi-select delete** — select multiple rows and delete
+  them in one transaction.
+
+### Changed
+- **Data directory split** — installed builds keep data in
+  `%LOCALAPPDATA%\IDForge`; dev/publish builds use a separate directory so
+  test runs never touch live data.
+- **Settings cleanup** — removed always-locked rows, tidied New-card defaults
+  card and Clear-all spacing.
+- **UID row height fix** — UID warning text no longer clips in batch rows.
+- **Installer pipeline** — `tools/release.ps1` publishes a verified
+  self-contained win-x64 build, refuses to package user-data files, compiles
+  the Inno Setup installer, and optionally publishes the GitHub release.
+  Installer is ~241 MB (en-only satellites, ultra64 compression).
+
 ## v1.3.0 — 2026-12-04
 
 ### Added

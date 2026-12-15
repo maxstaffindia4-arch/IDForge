@@ -2,7 +2,7 @@
 ; Build: ISCC.exe installer\idforge.iss
 
 #define MyAppName "IDForge"
-#define MyAppVersion "1.3.0"
+#define MyAppVersion "1.4.0"
 #define MyAppPublisher "IDForge"
 #define MyAppExeName "IDForge.exe"
 
