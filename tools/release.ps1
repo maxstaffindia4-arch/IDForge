@@ -165,7 +165,10 @@ try {
         draft            = $false
         prerelease       = $false
     } | ConvertTo-Json
-    $release = Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $headers -Body $body -ContentType "application/json"
+    # Send UTF-8 bytes: Invoke-RestMethod would otherwise encode the JSON
+    # body as Latin-1 and GitHub rejects non-ASCII changelog text.
+    $release = Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $headers `
+        -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -ContentType "application/json"
 }
 
 # replace existing asset of the same name, then upload
