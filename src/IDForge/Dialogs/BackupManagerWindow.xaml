@@ -51,9 +51,10 @@
                 <DataGrid x:Name="DgBackups" AutoGenerateColumns="False"
                           CanUserAddRows="False" IsReadOnly="True" SelectionMode="Single"
                           HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                          RowHeight="40" BorderThickness="0">
+                          RowHeight="40" BorderThickness="0"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Date" Binding="{Binding DateText}" Width="116">
+                        <DataGridTextColumn x:Name="ColDate" Header="Date" Binding="{Binding DateText}">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FontSize" Value="12"/>
@@ -61,16 +62,22 @@
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTemplateColumn Header="Name" Width="*" MinWidth="180">
+                        <DataGridTemplateColumn x:Name="ColName" Header="Name" Width="*" MinWidth="160">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Grid>
-                                        <TextBlock Text="{Binding Name}" FontSize="11"
-                                                   FontFamily="{StaticResource MonoFontFamily}"
-                                                   VerticalAlignment="Center"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   ToolTip="{Binding Name}"
-                                                   Visibility="{Binding IsNotEditing, Converter={StaticResource BoolToVis}}"/>
+                                        <StackPanel VerticalAlignment="Center"
+                                                    Visibility="{Binding IsNotEditing, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{Binding Name}" FontSize="11"
+                                                       FontFamily="{StaticResource MonoFontFamily}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding Name}"/>
+                                            <TextBlock Text="{Binding CountsText}" FontSize="11"
+                                                       Foreground="{StaticResource MutedBrush}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding CountsText}"
+                                                       Visibility="{Binding HasCounts, Converter={StaticResource BoolToVis}}"/>
+                                        </StackPanel>
                                         <StackPanel Orientation="Horizontal"
                                                     Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}">
                                             <TextBox x:Name="TxtRename" Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}"
@@ -91,31 +98,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Cards" Binding="{Binding CardsText}" Width="52">
-                            <DataGridTextColumn.ElementStyle>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="HorizontalAlignment" Value="Right"/>
-                                    <Setter Property="FontSize" Value="12"/>
-                                </Style>
-                            </DataGridTextColumn.ElementStyle>
-                        </DataGridTextColumn>
-                        <DataGridTextColumn Header="Photos" Binding="{Binding PhotosText}" Width="60">
-                            <DataGridTextColumn.ElementStyle>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="HorizontalAlignment" Value="Right"/>
-                                    <Setter Property="FontSize" Value="12"/>
-                                </Style>
-                            </DataGridTextColumn.ElementStyle>
-                        </DataGridTextColumn>
-                        <DataGridTextColumn Header="Images" Binding="{Binding ImagesText}" Width="60">
-                            <DataGridTextColumn.ElementStyle>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="HorizontalAlignment" Value="Right"/>
-                                    <Setter Property="FontSize" Value="12"/>
-                                </Style>
-                            </DataGridTextColumn.ElementStyle>
-                        </DataGridTextColumn>
-                        <DataGridTextColumn Header="Size" Binding="{Binding SizeText}" Width="80">
+                        <DataGridTextColumn x:Name="ColSize" Header="Size" Binding="{Binding SizeText}">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="HorizontalAlignment" Value="Right"/>
@@ -124,7 +107,7 @@
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTemplateColumn Header="" Width="196">
+                        <DataGridTemplateColumn x:Name="ColActions" Header="">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

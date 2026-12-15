@@ -25,8 +25,8 @@ public partial class BackupManagerWindow : Window
     /// <summary>Test hook: replaces the delete-backup confirm dialog.</summary>
     internal static Func<string, bool>? ConfirmDeleteBackup;
 
-    /// <summary>One backup file row. Detail columns stay "…" until the
-    /// background inspect pass fills them (or "—" when unreadable).</summary>
+    /// <summary>One backup file row. The counts line stays hidden until the
+    /// background inspect pass fills it (hidden entirely when unreadable).</summary>
     public sealed class BackupRow : INotifyPropertyChanged
     {
         public required string Path { get; init; }
@@ -37,12 +37,9 @@ public partial class BackupManagerWindow : Window
         public string DateText => Modified.ToString("dd/MM/yyyy HH:mm");
         public string SizeText => Bytes >= 1048576 ? $"{Bytes / 1048576.0:F1} MB" : $"{Bytes / 1024.0:F0} KB";
 
-        private string _cardsText = "…";
-        public string CardsText { get => _cardsText; private set => Set(ref _cardsText, value); }
-        private string _photosText = "…";
-        public string PhotosText { get => _photosText; private set => Set(ref _photosText, value); }
-        private string _imagesText = "…";
-        public string ImagesText { get => _imagesText; private set => Set(ref _imagesText, value); }
+        private string _countsText = "";
+        public string CountsText { get => _countsText; private set => Set(ref _countsText, value); }
+        public bool HasCounts => Info != null;
 
         /// <summary>Set once InspectBackupFile succeeds; null = unreadable.</summary>
         public IdBackup.Info? Info { get; private set; }
@@ -52,18 +49,13 @@ public partial class BackupManagerWindow : Window
         {
             Info = info;
             Inspected = true;
-            if (info == null)
-            {
-                CardsText = PhotosText = ImagesText = "—";
-            }
-            else
-            {
-                CardsText = info.RecordCount.ToString();
-                PhotosText = info.PhotoCount.ToString();
-                ImagesText = info.CardImageCount.ToString();
-            }
+            CountsText = info == null ? ""
+                : $"{Plural(info.RecordCount, "card")} · {Plural(info.PhotoCount, "photo")} · {Plural(info.CardImageCount, "image")}";
             OnPropertyChanged(nameof(Inspected));
+            OnPropertyChanged(nameof(HasCounts));
         }
+
+        private static string Plural(int n, string word) => $"{n} {word}{(n == 1 ? "" : "s")}";
 
         private bool _isEditing;
         public bool IsEditing { get => _isEditing; set { Set(ref _isEditing, value); OnPropertyChanged(nameof(IsNotEditing)); } }
@@ -87,7 +79,44 @@ public partial class BackupManagerWindow : Window
         _owner = owner;
         if (owner != null) Owner = owner;
         TxtBackupDir.Text = _svc.BackupDir;
+        SizeColumnsAndMinWidth();
         Reload();
+    }
+
+    /// <summary>Fixed columns are sized to their longest possible value and
+    /// the window's MinWidth is derived from them, so the table can never be
+    /// clipped — the Name column is the only flexible one and no horizontal
+    /// scrolling is possible.</summary>
+    private void SizeColumnsAndMinWidth()
+    {
+        // Cell text gets ~10px of horizontal cell padding; add a small buffer.
+        const double cellPad = 12;
+
+        ColDate.Width = new DataGridLength(
+            Measure("00/00/0000 00:00", 12, FontFamily) + cellPad);
+        // Longest size text: 7 digits + "." + " MB"/" KB" (e.g. "1048575 KB").
+        ColSize.Width = new DataGridLength(
+            Measure("1048575 KB", 12, FontFamily) + cellPad);
+        // Three buttons: text + Padding 10,0 each side + 6px gaps, right-aligned.
+        var actions = Measure("Restore", 11, FontFamily) + 20
+                    + Measure("Rename", 11, FontFamily) + 20
+                    + Measure("Delete", 11, FontFamily) + 20
+                    + 12 + cellPad;
+        ColActions.Width = new DataGridLength(actions);
+
+        var tableWidth = ColDate.Width.Value + ColSize.Width.Value
+                       + ColActions.Width.Value + ColName.MinWidth;
+        // Content margin is 20px each side; the card border adds 2px.
+        MinWidth = Math.Ceiling(tableWidth + 42);
+    }
+
+    private static double Measure(string text, double em, FontFamily font)
+    {
+        var ft = new FormattedText(text, System.Globalization.CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            new Typeface(font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),
+            em, Brushes.Black, 1.0);
+        return ft.Width;
     }
 
     private void Reload()

@@ -130,6 +130,43 @@ public class BackupManagerTests
     }
 
     [Fact]
+    public void Columns_Fit_At_MinWidth_Without_HScroll()
+    {
+        WpfSta.Run(() =>
+        {
+            WpfTestHost.EnsureApp();
+            var dir = Tmp(); var bak = Tmp();
+            var svc = NewService(dir, bak);
+            File.WriteAllText(Path.Combine(bak, "a.idbackup"), "x");
+            var dlg = new BackupManagerWindow(svc);
+            try
+            {
+                dlg.Show();
+                dlg.UpdateLayout();
+                var dg = (DataGrid)dlg.FindName("DgBackups")!;
+                // Date, Name, Size, Actions — counts live under the name now.
+                Assert.Equal(4, dg.Columns.Count);
+                Assert.Equal("Date", dg.Columns[0].Header);
+                Assert.Equal("Name", dg.Columns[1].Header);
+                Assert.Equal("Size", dg.Columns[2].Header);
+                Assert.IsType<DataGridTemplateColumn>(dg.Columns[1]);
+                // Name is the only flexible (star) column; the rest are fixed pixels.
+                Assert.Equal(new DataGridLength(1, DataGridLengthUnitType.Star),
+                    dg.Columns[1].Width);
+                foreach (var i in new[] { 0, 2, 3 })
+                    Assert.NotEqual(new DataGridLength(1, DataGridLengthUnitType.Star),
+                        dg.Columns[i].Width);
+                // MinWidth covers every fixed column + the name minimum + chrome.
+                var fixedSum = dg.Columns[0].Width.Value + dg.Columns[2].Width.Value
+                             + dg.Columns[3].Width.Value + dg.Columns[1].MinWidth;
+                Assert.True(dlg.MinWidth >= fixedSum + 40,
+                    $"MinWidth {dlg.MinWidth} < table {fixedSum} + padding");
+            }
+            finally { dlg.Close(); svc.Dispose(); }
+        });
+    }
+
+    [Fact]
     public void Delete_Removes_File_And_Row()
     {
         WpfSta.Run(() =>
