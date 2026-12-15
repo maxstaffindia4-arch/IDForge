@@ -504,21 +504,16 @@ function Run-Size([int]$w, [int]$h, [string]$tag) {
         Check ($null -ne $el) "button '$pat' present"
     }
 
-    # UX-pilot parity additions: ON THIS PAGE header, locked re-issue row,
+    # UX-pilot parity additions: ON THIS PAGE header, locked rows removed,
     # Issuing TOC item highlighted by default.
     if ($w -ge 1000) {
         $tocHead = Find-NameMatch $root "^ON THIS PAGE" $CT::Text
         Check ($null -ne $tocHead) "TOC header 'ON THIS PAGE' present"
     }
     $lockRow = Find-ToggleByName $root "Always confirm re-issues"
-    $lockOff = $false
-    if ($lockRow) {
-        try {
-            $en = $lockRow.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
-            $lockOff = ($en -and -not $lockRow.Current.IsEnabled)
-        } catch { $lockOff = -not $lockRow.Current.IsEnabled }
-    }
-    Check ($null -ne $lockRow -and $lockOff) "locked 'Always confirm re-issues' row present + disabled"
+    Check ($null -eq $lockRow) "locked 'Always confirm re-issues' row removed"
+    $pngRow = Find-ToggleByName $root "Card image (PNG)"
+    Check ($null -eq $pngRow) "locked 'Card image (PNG)' row removed"
 
     # no About section/link inside the sections column (nav-rail About is out
     # of scope); no plain Save button; version text present.

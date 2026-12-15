@@ -119,9 +119,7 @@ public class LayoutFixTests
                 dg.UpdateLayout();
                 var container = dg.ItemContainerGenerator.ContainerFromItem(row) as DataGridRow;
                 Assert.NotNull(container);
-                Assert.True(container!.ActualHeight >= row.UiRowHeight,
-                    $"row height {container.ActualHeight} < {row.UiRowHeight}");
-                Assert.True(container.ActualHeight > 44,
+                Assert.True(container!.ActualHeight > 44,
                     $"conflict row did not expand: {container.ActualHeight}");
             }
             finally { Settle(); win.Close(); }

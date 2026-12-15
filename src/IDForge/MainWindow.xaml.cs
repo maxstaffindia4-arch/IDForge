@@ -1341,7 +1341,7 @@ public partial class MainWindow : Window
     /// Age comes from the newest .idbackup file, falling back to
     /// AppSettings.LastBackupAt; a failed backup writes no file and does
     /// not move the age.</summary>
-    private void RefreshBackupCard()
+    internal void RefreshBackupCard()
     {
         if (BackupCard == null) return;
 
@@ -1701,7 +1701,7 @@ public partial class MainWindow : Window
         return msg;
     }
 
-    private string BackupNowSafe()
+    internal string BackupNowSafe()
     {
         try { return BackupNow(); }
         catch (Exception ex)
@@ -3381,7 +3381,9 @@ public partial class MainWindow : Window
         var dlg = new OpenFileDialog
         {
             Title = "Restore IDForge backup",
-            Filter = "IDForge backup|*.idbackup|All files|*.*"
+            Filter = "IDForge backup|*.idbackup|All files|*.*",
+            // Open in the backup folder so recent backups are one click away.
+            InitialDirectory = Directory.Exists(_svc.BackupDir) ? _svc.BackupDir : null
         };
         return dlg.ShowDialog() == true ? dlg.FileName : null;
     }
@@ -3416,10 +3418,18 @@ public partial class MainWindow : Window
     {
         var path = PickOpenBackupPath();
         if (path == null) return;
+        RestoreBackupFile(path);
+    }
+
+    /// <summary>Validates, confirms and restores a specific .idbackup file —
+    /// shared by "Restore from file…" and the Backup manager's row Restore.
+    /// Returns true when the restore completed.</summary>
+    internal bool RestoreBackupFile(string path)
+    {
         IDForge.Core.Backup.IdBackup.Info info;
         try { info = _svc.InspectBackupFile(path); }
         catch (Exception ex)
-        { IDForge.Dialogs.AppDialog.Error(this, "Restore", "Restore failed", ex.Message); return; }
+        { IDForge.Dialogs.AppDialog.Error(this, "Restore", "Restore failed", ex.Message); return false; }
 
         // Phase 7: restore confirm shows a preview of what will change.
         var current = _svc.Store.AllEmployees().Count + _svc.Store.DeletedEmployees().Count;
@@ -3430,7 +3440,7 @@ public partial class MainWindow : Window
             ?? IDForge.Dialogs.AppDialog.Confirm(this, "Restore backup",
                 Messages.RestoreBackupHeading, body, "Back up, then restore",
                 destructive: true);
-        if (!ok) return;
+        if (!ok) return false;
         try
         {
             _svc.RestoreFromFile(path);
@@ -3440,6 +3450,7 @@ public partial class MainWindow : Window
             RefreshRecords();
             RefreshBatchDerived();
             RefreshDataDependentUi();
+            return true;
         }
         catch (InvalidDataException ex) when (ex.Message.Contains("incomplete"))
         {
@@ -3452,9 +3463,10 @@ public partial class MainWindow : Window
             dlg.SetBodyText(ex.Message);
             dlg.AddButton("OK", isDefault: true, isCancel: true);
             dlg.ShowDialog();
+            return false;
         }
         catch (Exception ex)
-        { IDForge.Dialogs.AppDialog.Error(this, "Restore", "Restore failed", ex.Message); }
+        { IDForge.Dialogs.AppDialog.Error(this, "Restore", "Restore failed", ex.Message); return false; }
     }
 
     /// <summary>FIX 4: lists every backup file the cleanup would delete
@@ -3519,7 +3531,12 @@ public partial class MainWindow : Window
             folderPath: _svc.BackupDir);
     }
 
-    private void RestoreDb_Click(object sender, RoutedEventArgs e) => RestoreFromFileCore();
+    private void RestoreDb_Click(object sender, RoutedEventArgs e)
+    {
+        var w = new IDForge.Dialogs.BackupManagerWindow(_svc, this);
+        w.ShowDialog();
+        RefreshBackupCard();
+    }
 
     internal static Func<bool>? ConfirmClearAll;
 

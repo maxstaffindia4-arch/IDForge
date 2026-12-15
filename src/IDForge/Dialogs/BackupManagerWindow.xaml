@@ -1,0 +1,198 @@
+<Window x:Class="IDForge.Dialogs.BackupManagerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource PopupWindowChrome}"
+        Title="Backup manager" Width="720" Height="540"
+        MinWidth="560" MinHeight="380"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BackgroundBrush}"
+        FontFamily="{StaticResource AppFontFamily}"
+        Icon="pack://application:,,,/IDForge;component/app.ico"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </Window.Resources>
+    <Grid Margin="0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <ContentControl Grid.Row="0" Style="{StaticResource ChromeTitleBar}"/>
+
+        <Grid Grid.Row="1" Margin="20,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- header -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="Backups" FontSize="16" FontWeight="SemiBold"/>
+            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                <TextBlock x:Name="TxtBackupDir" FontSize="12"
+                           Foreground="{StaticResource MutedBrush}"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           MaxWidth="440" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                <Button x:Name="BtnOpenFolder" Content="Open folder" FontSize="12"
+                        Foreground="{StaticResource PrimaryBrush}"
+                        Background="Transparent" BorderThickness="0" Padding="8,0,0,0"
+                        Cursor="Hand" VerticalAlignment="Center"
+                        Click="OpenFolder_Click"/>
+            </StackPanel>
+        </StackPanel>
+
+        <!-- list card -->
+        <Border Grid.Row="1" Background="{StaticResource WhiteBrush}"
+                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                CornerRadius="6">
+            <Grid>
+                <DataGrid x:Name="DgBackups" AutoGenerateColumns="False"
+                          CanUserAddRows="False" IsReadOnly="True" SelectionMode="Single"
+                          HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                          RowHeight="40" BorderThickness="0">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Date" Binding="{Binding DateText}" Width="116">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="FontSize" Value="12"/>
+                                    <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTemplateColumn Header="Name" Width="*" MinWidth="180">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <TextBlock Text="{Binding Name}" FontSize="11"
+                                                   FontFamily="{StaticResource MonoFontFamily}"
+                                                   VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding Name}"
+                                                   Visibility="{Binding IsNotEditing, Converter={StaticResource BoolToVis}}"/>
+                                        <StackPanel Orientation="Horizontal"
+                                                    Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}">
+                                            <TextBox x:Name="TxtRename" Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}"
+                                                     Height="26" VerticalContentAlignment="Center"
+                                                     FontFamily="{StaticResource MonoFontFamily}" FontSize="11"
+                                                     MinWidth="120"
+                                                     KeyDown="RenameBox_KeyDown"/>
+                                            <Button Content="&#xF00C;" Width="28" Height="28" Margin="4,0,0,0"
+                                                    FontFamily="{StaticResource IconFont}" FontSize="12"
+                                                    Style="{StaticResource PrimaryButton}" Padding="0"
+                                                    ToolTip="Save name" Click="RenameSave_Click"/>
+                                            <Button Content="&#xF00D;" Width="28" Height="28" Margin="4,0,0,0"
+                                                    FontFamily="{StaticResource IconFont}" FontSize="12"
+                                                    Style="{StaticResource SecondaryButton}" Padding="0"
+                                                    ToolTip="Cancel rename" Click="RenameCancel_Click"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Cards" Binding="{Binding CardsText}" Width="52">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Right"/>
+                                    <Setter Property="FontSize" Value="12"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Photos" Binding="{Binding PhotosText}" Width="60">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Right"/>
+                                    <Setter Property="FontSize" Value="12"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Images" Binding="{Binding ImagesText}" Width="60">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Right"/>
+                                    <Setter Property="FontSize" Value="12"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Size" Binding="{Binding SizeText}" Width="80">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Right"/>
+                                    <Setter Property="FontSize" Value="12"/>
+                                    <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTemplateColumn Header="" Width="196">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Content="Restore" Style="{StaticResource PrimaryButton}"
+                                                Height="26" Padding="10,0" FontSize="11" Margin="0,0,6,0"
+                                                Tag="{Binding}" Click="Restore_Click"/>
+                                        <Button Content="Rename" Style="{StaticResource SecondaryButton}"
+                                                Height="26" Padding="10,0" FontSize="11" Margin="0,0,6,0"
+                                                Tag="{Binding}" Click="Rename_Click"/>
+                                        <Button Content="Delete" Style="{StaticResource DestructiveOutlineButton}"
+                                                Height="26" Padding="10,0" FontSize="11"
+                                                Tag="{Binding}" Click="Delete_Click"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- empty state -->
+                <StackPanel x:Name="PnlEmpty" Visibility="Collapsed"
+                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Border Width="56" Height="56" CornerRadius="28"
+                            Background="{StaticResource AccentBrush}">
+                        <TextBlock Text="&#xF019;" FontFamily="{StaticResource IconFont}" FontSize="22"
+                                   Foreground="{StaticResource PrimaryBrush}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="No backups yet" FontSize="15" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" Margin="0,12,0,0"/>
+                    <TextBlock Text="Create your first backup to protect your cards and photos."
+                               FontSize="13" Foreground="{StaticResource SecondaryTextBrush}"
+                               HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                    <Button x:Name="BtnEmptyBackup" Content="Back up now" FontSize="13"
+                            Style="{StaticResource PrimaryButton}" Height="32" Padding="14,0"
+                            Margin="0,14,0,0" Click="BackUpNow_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- helper line -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
+            <TextBlock Text="&#xF05A;" FontFamily="{StaticResource IconFont}" FontSize="11"
+                       Foreground="{StaticResource MutedBrush}"
+                       VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBlock Text="The newest 3 full backups are always kept."
+                       FontSize="12" Foreground="{StaticResource SecondaryTextBrush}"
+                       VerticalAlignment="Center"/>
+        </StackPanel>
+
+        <!-- footer -->
+        <Grid Grid.Row="3" Margin="0,10,0,0">
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="BtnRestoreFromFile" Content="Restore from file…" FontSize="12"
+                        Style="{StaticResource SecondaryButton}" Height="30" Padding="12,0"
+                        Click="RestoreFromFile_Click"/>
+                <Button x:Name="BtnBackUpNow" Content="Back up now" FontSize="12"
+                        Style="{StaticResource PrimaryButton}" Height="30" Padding="12,0"
+                        Margin="8,0,0,0" Click="BackUpNow_Click"/>
+            </StackPanel>
+            <Button Content="Close" FontSize="12"
+                    Style="{StaticResource GhostButton}" Height="30" Padding="12,0"
+                    HorizontalAlignment="Right" Click="Close_Click"/>
+        </Grid>
+        </Grid>
+        <!-- 1px window edge overlay (see Chrome.xaml PopupWindowChrome note) -->
+        <Rectangle Grid.Row="0" Grid.RowSpan="2" RadiusX="7" RadiusY="7"
+                   Stroke="{StaticResource ChromeEdgeBrush}" StrokeThickness="1.5"
+                   Fill="Transparent" IsHitTestVisible="False"/>
+    </Grid>
+</Window>

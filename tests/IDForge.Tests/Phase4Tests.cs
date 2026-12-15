@@ -540,10 +540,10 @@ public class Phase4Tests
     }
 
     [Fact]
-    public void Png_Always_On_Switch_Is_Disabled()
+    public void Png_Row_Removed_From_Settings()
     {
-        // Settings plan S5: the card image (PNG) row is always on and cannot
-        // be changed — its switch is disabled.
+        // Settings plan S5: the locked "Card image (PNG)" row was removed —
+        // PNG output is unconditional, so no switch is shown.
         OnSta(() =>
         {
             var w = NewWindow();
@@ -560,9 +560,7 @@ public class Phase4Tests
                         foreach (var c in System.Windows.LogicalTreeHelper.GetChildren(d)) Walk(c);
                 }
                 Walk(page);
-                Assert.NotNull(png);
-                Assert.True(png!.IsChecked);
-                Assert.False(png.IsEnabled);
+                Assert.Null(png);
             }
             finally { w.Close(); }
         });

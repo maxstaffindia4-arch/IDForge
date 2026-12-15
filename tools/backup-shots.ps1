@@ -278,10 +278,12 @@ if ($dlg2) {
     Start-Sleep -Milliseconds 500
 }
 
-# --- SHOT 4: restore refusal dialog (photo-less backup) ---
-# The common file dialog can't be driven when the session has no interactive
-# input, so relaunch with IDFORGE_RESTORE_FILE pointing at the no-photo
-# backup — PickOpenBackupPath returns it without showing the dialog.
+# --- SHOT 4: Backup manager window (lists .idbackup files + actions) ---
+# Settings "Restore…" now opens the Backup manager instead of the file
+# dialog directly. The common file dialog can't be driven when the session
+# has no interactive input, so the app is launched with IDFORGE_RESTORE_FILE
+# pointing at the no-photo backup — "Restore from file…" inside the manager
+# picks it up without showing the dialog.
 Get-Process IDForge -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 800
 $proc = Start-App @{ IDFORGE_RESTORE_FILE = $noPhoto }
@@ -292,9 +294,19 @@ $settingsLink = Find-ElRx $root "change in Settings" $CT::Hyperlink
 if (-not $settingsLink) { throw "Settings hyperlink not found (shot 4)" }
 Invoke-El $settingsLink "change in Settings"
 Start-Sleep -Milliseconds 1500
-$restoreBtn = Find-ElRx $root "Restore from file" $CT::Button
-if (-not $restoreBtn) { throw "Restore from file button not found (shot 4)" }
-Invoke-El $restoreBtn "Restore from file"
+$restoreBtn = Find-ElRx $root "Restore…" $CT::Button
+if (-not $restoreBtn) { throw "Restore button not found (shot 4)" }
+Invoke-El $restoreBtn "Restore…"
+$mgr = Wait-WindowByName $proc.Id "Backup manager" 25
+if (-not $mgr) { throw "backup manager did not appear" }
+Start-Sleep -Milliseconds 1500   # background inspect fills detail columns
+$script:DlgHwnd = [IntPtr]$mgr.Current.NativeWindowHandle
+Save-RectShot $mgr.Current.BoundingRectangle "backup-manager-1280x800.png" "window"
+
+# --- SHOT 5: restore refusal dialog (photo-less backup) ---
+$fromFile = Find-ElRx $mgr "Restore from file" $CT::Button
+if (-not $fromFile) { throw "Restore from file button not found in manager" }
+Invoke-El $fromFile "Restore from file"
 Start-Sleep -Milliseconds 1500
 
 # restore confirm dialog -> "Back up, then restore"
@@ -310,5 +322,13 @@ Start-Sleep -Milliseconds 400
 $script:DlgHwnd = [IntPtr]$errDlg.Current.NativeWindowHandle
 Save-RectShot $errDlg.Current.BoundingRectangle "restore-refusal-1280x800.png" "dialog"
 Click-DialogButton $errDlg @("Close", "OK") | Out-Null
+Start-Sleep -Milliseconds 500
+
+# dismiss the still-open Backup manager
+$mgr2 = Wait-WindowByName $proc.Id "Backup manager" 5
+if ($mgr2) {
+    $closeBtn = Find-El $mgr2 "Close" $CT::Button
+    if ($closeBtn) { Invoke-El $closeBtn "Close" }
+}
 
 Write-Output "DONE"

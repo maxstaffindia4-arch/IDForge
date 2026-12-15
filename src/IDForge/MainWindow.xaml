@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:core="clr-namespace:IDForge.Core;assembly=IDForge.Core"
         xmlns:controls="clr-namespace:IDForge.Controls"
+        xmlns:sys="clr-namespace:System;assembly=mscorlib"
         Language="en-GB"
         Title="IDForge — New card" Width="1100" Height="760" FontFamily="{StaticResource AppFontFamily}"
         Icon="pack://application:,,,/IDForge;component/app.ico"
@@ -187,7 +188,8 @@
             <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
         </Style>
         <Style x:Key="BatchRow" TargetType="DataGridRow">
-            <Setter Property="MinHeight" Value="{Binding UiRowHeight, Mode=OneWay}"/>
+            <Setter Property="Height" Value="{Binding UiRowHeight, Mode=OneWay}"/>
+            <Setter Property="MinHeight" Value="44"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="{StaticResource PanelLightBrush}"/>
@@ -1409,6 +1411,7 @@
                             Background="{StaticResource BackgroundBrush}" ClipToBounds="True">
                     <DataGrid x:Name="DgBatch" AutoGenerateColumns="False"
                               MinRowHeight="44" MinHeight="240" MinWidth="480"
+                              RowHeight="{x:Static sys:Double.NaN}"
                               CanUserAddRows="False" CanUserResizeRows="False" SelectionMode="Extended"
                               CellStyle="{StaticResource BatchCell}"
                               HeadersVisibility="Column"
@@ -2353,8 +2356,6 @@
                                 <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
                                     <Grid Margin="16,12">
                                         <Grid.ColumnDefinitions>
@@ -2375,31 +2376,6 @@
                                                       AutomationProperties.Name="Ask me to confirm before issuing a card"
                                                       Checked="SettingSwitch_Changed" Unchecked="SettingSwitch_Changed"/>
                                     </Grid>
-                                    <Border Grid.Row="1" Height="1" Background="{StaticResource BorderBrush}"
-                                            Margin="16,0"/>
-                                    <Grid Grid.Row="2" Margin="16,12"
-                                          Background="{StaticResource PanelLightBrush}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="&#xF023;" FontFamily="{StaticResource IconFont}"
-                                                       FontSize="12" Foreground="{StaticResource MutedBrush}"
-                                                       VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                            <StackPanel VerticalAlignment="Center">
-                                                <TextBlock Text="Always confirm re-issues" FontSize="13"
-                                                           FontWeight="Medium"/>
-                                                <TextBlock Text="Re-issuing replaces an existing card, so IDForge always asks first. This can't be turned off."
-                                                           FontSize="11" Foreground="{StaticResource MutedBrush}"
-                                                           TextWrapping="Wrap" Margin="0,2,0,0"/>
-                                            </StackPanel>
-                                        </StackPanel>
-                                        <ToggleButton Grid.Column="1" Style="{StaticResource SettingSwitch}"
-                                                      IsChecked="True" IsEnabled="False"
-                                                      VerticalAlignment="Center"
-                                                      AutomationProperties.Name="Always confirm re-issues"/>
-                                    </Grid>
                                 </Grid>
                             </Border>
 
@@ -2410,27 +2386,6 @@
                                     BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
                                     CornerRadius="6">
                                 <StackPanel>
-                                    <Grid Margin="16,12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="Card image (PNG)" FontSize="13"/>
-                                            <StackPanel Orientation="Horizontal" Margin="8,0,0,0">
-                                                <TextBlock Text="&#xF00C;" FontFamily="{StaticResource IconFont}"
-                                                           FontSize="10" Foreground="{StaticResource SuccessBrush}"
-                                                           VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                                <TextBlock Text="Always on · 300 DPI" FontSize="11"
-                                                           Foreground="{StaticResource MutedBrush}"/>
-                                            </StackPanel>
-                                        </StackPanel>
-                                        <ToggleButton Grid.Column="1" Style="{StaticResource SettingSwitch}"
-                                                      IsChecked="True" IsEnabled="False"
-                                                      VerticalAlignment="Center"
-                                                      AutomationProperties.Name="Card image (PNG)"/>
-                                    </Grid>
-                                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="16,0"/>
                                     <Grid Margin="16,12">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
@@ -2489,7 +2444,7 @@
                                        FontWeight="SemiBold" Margin="0,20,0,8"/>
                             <Border Background="{StaticResource WhiteBrush}"
                                     BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
-                                    CornerRadius="6">
+                                    CornerRadius="6" Padding="16">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
@@ -2499,12 +2454,7 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
-                                    <Border Grid.Column="1" Grid.RowSpan="2" Width="1"
-                                            Background="{StaticResource BorderBrush}"
-                                            Margin="0,12" HorizontalAlignment="Left"/>
-                                    <Border Grid.Row="1" Grid.ColumnSpan="2" Height="1"
-                                            Background="{StaticResource BorderBrush}" Margin="16,0"/>
-                                    <StackPanel Grid.Row="0" Grid.Column="0" Margin="16,12">
+                                    <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,12,12">
                                         <TextBlock Text="Contract type" FontSize="13" Margin="0,0,0,6"/>
                                         <ComboBox x:Name="SetContractCombo"
                                                   AutomationProperties.Name="Contract type"
@@ -2513,7 +2463,7 @@
                                             <ComboBoxItem Content="1 year permanent" Tag="Permanent"/>
                                         </ComboBox>
                                     </StackPanel>
-                                    <StackPanel Grid.Row="0" Grid.Column="1" Margin="16,12">
+                                    <StackPanel Grid.Row="0" Grid.Column="1" Margin="12,0,0,12">
                                         <TextBlock Text="Print date" FontSize="13" Margin="0,0,0,6"/>
                                         <StackPanel Orientation="Horizontal">
                                             <ComboBox x:Name="SetPrintDateCombo" Width="180"
@@ -2528,7 +2478,7 @@
                                                         Visibility="Collapsed"/>
                                         </StackPanel>
                                     </StackPanel>
-                                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="16,12">
+                                    <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,0,0,0">
                                         <TextBlock Text="Photo background" FontSize="13" Margin="0,0,0,6"/>
                                         <ComboBox x:Name="SetBgCombo"
                                                   AutomationProperties.Name="Photo background"
@@ -2537,14 +2487,6 @@
                                             <ComboBoxItem Content="Replace with model (complex background)" Tag="Model"/>
                                             <ComboBoxItem Content="Keep the original background" Tag="Keep"/>
                                         </ComboBox>
-                                    </StackPanel>
-                                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="16,12">
-                                        <TextBlock Text="Date format" FontSize="13" Margin="0,0,0,6"/>
-                                        <Border Background="{StaticResource PanelLightBrush}" CornerRadius="4"
-                                                Padding="10,6">
-                                            <TextBlock Text="dd/MM/yyyy" FontSize="13"
-                                                       Foreground="{StaticResource SecondaryTextBrush}"/>
-                                        </Border>
                                     </StackPanel>
                                 </Grid>
                             </Border>
@@ -2676,7 +2618,7 @@
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel VerticalAlignment="Center">
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                                             <TextBlock Text="Clear all data" FontSize="13" FontWeight="SemiBold"/>
                                             <TextBlock Text="Removes every card and batch on this PC. You'll need to type DELETE ALL to confirm. A backup is made first."
                                                        FontSize="11" Foreground="{StaticResource MutedBrush}"

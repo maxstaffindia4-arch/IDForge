@@ -142,8 +142,9 @@ public sealed class BatchRow : INotifyPropertyChanged
     /// <summary>Use saved / Keep mine are only offered for an existing record.</summary>
     public bool ShowUseSavedButton => UidConflict == "existing";
     public bool ShowUidConflictButtons => UidConflict == "existing";
-    /// <summary>Row height grows while the warning strip is visible.</summary>
-    public double UiRowHeight => ShowUidWarning ? 88 : 44;
+    /// <summary>Row height: fixed 44 px normally; Auto (NaN) while the UID
+    /// warning is visible so the row re-measures and grows to fit it.</summary>
+    public double UiRowHeight => ShowUidWarning ? double.NaN : 44;
     /// <summary>Warning text shown under the UID cell.</summary>
     public string UidConflictText => UidConflict switch
     {
