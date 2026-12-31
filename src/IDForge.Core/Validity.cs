@@ -12,14 +12,11 @@ public static class Validity
         return new DateOnly(year, month, day);
     }
 
-    /// <summary>Contractual = print date + 6 months; Permanent = + 12 months.</summary>
+    /// <summary>Print date + the rule's months. The contract label resolves
+    /// against current validity rules, then retired labels (old records keep
+    /// their original months), via <see cref="CardOptions"/>.</summary>
     public static DateOnly CalculateValidUntil(DateOnly printDate, string contractType)
-    {
-        int months = contractType == "Permanent"
-            ? Config.PermanentMonths
-            : Config.ContractualMonths;
-        return AddMonthsClamped(printDate, months);
-    }
+        => AddMonthsClamped(printDate, CardOptions.MonthsForContract(contractType));
 
     /// <summary>"Valid Until May 2027" — month name + year only.</summary>
     public static string FormatValidity(DateOnly validUntil)

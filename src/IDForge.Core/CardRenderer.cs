@@ -48,7 +48,7 @@ public static class CardRenderer
         using var canvas = new SKCanvas(bmp);
         canvas.Clear(Config.White);
 
-        using var background = SKBitmap.Decode(Config.BackgroundPath);
+        using var background = SKBitmap.Decode(CardOptions.ActiveBackgroundPath);
         if (background != null)
             canvas.DrawBitmap(background, 0f, 0f);
 

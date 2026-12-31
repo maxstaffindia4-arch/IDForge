@@ -189,8 +189,9 @@ public sealed class CardIssuer
         if (string.IsNullOrWhiteSpace(req.Name) || req.Name.Trim().Length < 2)
             return "Name is required.";
         if (!Config.BloodGroups.Contains(req.BloodGroup)) return "Invalid blood group.";
-        if (!Config.Positions.Contains(req.Position)) return "Invalid position.";
-        if (!Config.ContractTypes.Contains(req.ContractType)) return "Invalid contract type.";
+        // Known = current option or retired label (old records keep old values).
+        if (!CardOptions.IsKnownPosition(req.Position)) return "Invalid position.";
+        if (!CardOptions.IsKnownContract(req.ContractType)) return "Invalid contract type.";
         if (req.Cutout == null) return "Photo is required — a card cannot be issued without one.";
         if (req.RequireNewUid && _store.FindEmployeeByUid(req.Uid) != null)
             return $"UID {req.Uid} already exists in Records.";

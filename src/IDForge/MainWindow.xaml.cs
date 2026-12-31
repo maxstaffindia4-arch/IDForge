@@ -87,8 +87,8 @@ public partial class MainWindow : Window
 
         CmbBlood.ItemsSource = Config.BloodGroups;
         CmbBlood.SelectedItem = "N/A";
-        CmbPosition.ItemsSource = Config.Positions;
-        CmbPosition.SelectedIndex = 0;
+        CardOptions.Changed += OnCardOptionsChanged;
+        Closed += (_, _) => CardOptions.Changed -= OnCardOptionsChanged;
         DpPrintDate.SelectedDate = DefaultPrintDateValue();
         _draftTimer.Tick += (_, _) => { _draftTimer.Stop(); SaveDraftNow(); };
         _undoTimer.Tick += (_, _) =>
@@ -381,7 +381,7 @@ public partial class MainWindow : Window
         var blood = CmbBlood.SelectedItem as string ?? "N/A";
         var position = CmbPosition.SelectedItem as string ?? "";
         var uid = Core.Uid.Normalize(TxtUid.Text) ?? "";
-        var contract = RadContractPerm.IsChecked == true ? "Permanent" : "Contractual";
+        var contract = SelectedContractLabel();
         var printDate = DpPrintDate.SelectedDate is DateTime dt
             ? DateOnly.FromDateTime(dt) : Validity.TodayInDhaka();
         return (name, blood, position, uid, contract, printDate);
@@ -490,7 +490,7 @@ public partial class MainWindow : Window
         error = "";
         if (f.name.Length < 2) { error = "Name is required (min 2 characters)."; return false; }
         if (!Core.Uid.IsValid(f.uid)) { error = $"UID must be {Core.Uid.MinLength}-{Core.Uid.MaxLength} letters or digits."; return false; }
-        if (!Config.Positions.Contains(f.position)) { error = "Select a position."; return false; }
+        if (!CardOptions.IsKnownPosition(f.position)) { error = "Select a position."; return false; }
         if (!Config.BloodGroups.Contains(f.blood)) { error = "Select a blood group."; return false; }
         // name fit check happens in render (throws)
         return true;
@@ -799,7 +799,7 @@ public partial class MainWindow : Window
         ChkPhoto.Visibility = _cutout != null ? Visibility.Visible : Visibility.Collapsed;
         var f = GetForm();
         var detailsOk = f.name.Length >= 2 && Core.Uid.IsValid(f.uid)
-            && Config.Positions.Contains(f.position) && Config.BloodGroups.Contains(f.blood);
+            && CardOptions.IsKnownPosition(f.position) && Config.BloodGroups.Contains(f.blood);
         BtnSave.IsEnabled = _cutout != null && _uidDuplicate == null && detailsOk;
         // FIX 3: no blocked-note text in the footer — the Issue button's
         // tooltip carries the reason.
@@ -824,8 +824,8 @@ public partial class MainWindow : Window
             return;
         }
         var printDate = DateOnly.FromDateTime(dt);
-        var contract = RadContractPerm.IsChecked == true ? "Permanent" : "Contractual";
-        var months = contract == "Permanent" ? Config.PermanentMonths : Config.ContractualMonths;
+        var contract = SelectedContractLabel();
+        var months = CardOptions.MonthsForContract(contract);
         var until = Validity.CalculateValidUntil(printDate, contract);
         RunValidityLead.Text = "Card will be valid until ";
         RunValidUntil.Text = until.ToString("dd/MM/yyyy");
@@ -856,7 +856,7 @@ public partial class MainWindow : Window
     {
         var f = GetForm();
         bool fieldsOk = f.name.Length >= 2 && Core.Uid.IsValid(f.uid)
-            && Config.Positions.Contains(f.position) && Config.BloodGroups.Contains(f.blood);
+            && CardOptions.IsKnownPosition(f.position) && Config.BloodGroups.Contains(f.blood);
         bool uidValid = Core.Uid.IsValid(f.uid);
         var dup = uidValid ? _uidDuplicate : null;
         bool uidNew = uidValid && dup == null;
@@ -880,6 +880,148 @@ public partial class MainWindow : Window
         RunSaves.Text = AppSettings.IncludePdf ? "Saves image + PDF · " : "Saves image · ";
         TxtPrintFormat.Text = AppSettings.IncludePdf
             ? "Print-quality image + PDF" : "Print-quality image";
+    }
+
+    // ---------------- editable card options (positions / validity rules) ----------------
+
+    /// <summary>The two contract radios, in rule order (index = rule index).</summary>
+    private IEnumerable<RadioButton> ContractRadios => new[] { RadContractA, RadContractB };
+
+    /// <summary>Contract label stored on a record that matches no current rule
+    /// (retired label) — the radios lock and this value round-trips.</summary>
+    private string? _legacyContract;
+
+    /// <summary>Label of the checked contract radio, or the locked legacy value.</summary>
+    private string SelectedContractLabel()
+    {
+        var rb = ContractRadios.FirstOrDefault(r => r.IsChecked == true);
+        if (rb != null && rb.Tag is int i && i < CardOptions.Rules.Count)
+            return CardOptions.Rules[i].Label;
+        return _legacyContract ?? "";
+    }
+
+    /// <summary>Radio content for one validity rule: name + duration.</summary>
+    private static FrameworkElement BuildContractOptionUI(ValidityRule rule)
+    {
+        var sp = new StackPanel();
+        sp.Children.Add(new TextBlock
+        {
+            Text = rule.Label, FontSize = 13, FontWeight = FontWeights.Medium
+        });
+        sp.Children.Add(new TextBlock
+        {
+            Text = $"Valid {rule.Months} months", FontSize = 11,
+            Foreground = (Brush)Application.Current.FindResource("MutedBrush")
+        });
+        return sp;
+    }
+
+    /// <summary>
+    /// Points the contract radios at the current validity rules and selects
+    /// <paramref name="storedLabel"/>. When the stored label is retired the
+    /// radios are disabled and the legacy label is shown instead — old cards
+    /// keep their contract until deliberately edited in the record dialog.
+    /// </summary>
+    private void ApplyContractOptions(string? storedLabel)
+    {
+        var rules = CardOptions.Rules;
+        _legacyContract = null;
+        PnlContractBox.IsEnabled = true;
+        TxtContractLegacy.Visibility = Visibility.Collapsed;
+        var radios = ContractRadios.ToList();
+        for (var i = 0; i < radios.Count; i++)
+        {
+            var rb = radios[i];
+            if (i < rules.Count)
+            {
+                rb.Visibility = Visibility.Visible;
+                rb.Tag = i;
+                rb.Content = BuildContractOptionUI(rules[i]);
+                rb.IsChecked = storedLabel != null
+                    && string.Equals(rules[i].Label, storedLabel, StringComparison.OrdinalIgnoreCase);
+            }
+            else rb.Visibility = Visibility.Collapsed;
+        }
+        if (storedLabel != null && !rules.Any(r =>
+                string.Equals(r.Label, storedLabel, StringComparison.OrdinalIgnoreCase)))
+        {
+            // Any stored label that matches no current rule (retired or older
+            // data) locks the radios and round-trips unchanged.
+            _legacyContract = storedLabel;
+            foreach (var rb in radios) rb.IsChecked = false;
+            PnlContractBox.IsEnabled = false;
+            TxtContractLegacy.Text =
+                $"Contract type: {storedLabel} — no longer offered in Settings; " +
+                "kept for this card.";
+            TxtContractLegacy.Visibility = Visibility.Visible;
+        }
+        else if (!radios.Any(r => r.IsChecked == true) && rules.Count > 0)
+        {
+            radios[0].IsChecked = true;
+        }
+    }
+
+    /// <summary>Position combo items for the current context; retired stored
+    /// values are appended and the combo locks so the old label survives.</summary>
+    private void ApplyPositionOptions(string? storedValue)
+    {
+        // Lock whenever the stored value isn't a current option (retired label
+        // or older data) — the record keeps its value either way.
+        var locked = !string.IsNullOrWhiteSpace(storedValue)
+            && !CardOptions.IsCurrentPosition(storedValue);
+        CmbPosition.ItemsSource = CardOptions.PositionOptionsFor(storedValue);
+        CmbPosition.IsEnabled = !locked;
+        CmbPosition.ToolTip = locked
+            ? "This position is no longer offered in Settings — kept for this card."
+            : null;
+        if (!string.IsNullOrWhiteSpace(storedValue))
+            CmbPosition.SelectedItem = storedValue;
+        else if (CmbPosition.SelectedItem == null ||
+                 !(CmbPosition.ItemsSource as IEnumerable<string>)!
+                     .Contains(CmbPosition.SelectedItem as string ?? "",
+                         StringComparer.OrdinalIgnoreCase))
+            CmbPosition.SelectedIndex = 0;
+    }
+
+    /// <summary>Default contract label for a NEW card (never a retired value).</summary>
+    private static string DefaultContractLabel()
+    {
+        var rules = CardOptions.Rules;
+        var saved = AppSettings.DefaultContract;
+        return rules.FirstOrDefault(r =>
+            string.Equals(r.Label, saved, StringComparison.OrdinalIgnoreCase))?.Label
+            ?? rules.FirstOrDefault()?.Label ?? "Permanent";
+    }
+
+    /// <summary>Re-applies option lists after Settings edits. Preserves the
+    /// current selections when they are still valid.</summary>
+    private void OnCardOptionsChanged()
+    {
+        if (_closed) return;
+        // CardOptions can be mutated off the UI thread (tests, future callers) —
+        // marshal before touching any control.
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(OnCardOptionsChanged));
+            return;
+        }
+        // New card (no employee): a selection that was just renamed/removed in
+        // Settings falls back to the defaults rather than locking to the old label.
+        var storedPos = _editingEmployee?.Position;
+        var storedCt = _editingEmployee?.ContractType;
+        var pos = CmbPosition.SelectedItem as string;
+        var wasLockedPos = storedPos != null && !CardOptions.IsCurrentPosition(storedPos);
+        ApplyPositionOptions(_editingEmployee == null ? null
+            : wasLockedPos ? storedPos : pos);
+        var ct = SelectedContractLabel();
+        var wasLockedCt = _legacyContract != null;
+        ApplyContractOptions(_editingEmployee == null ? DefaultContractLabel()
+            : wasLockedCt ? _legacyContract : ct);
+        if (PageSettings.Visibility == Visibility.Visible) RefreshTemplateSections();
+        PopulateContractFilter();
+        PopulateSetContractCombo();
+        UpdateValidityLine();
+        UpdateApproveButton();
     }
 
     // ---------------- New Card: draft ----------------
@@ -926,10 +1068,10 @@ public partial class MainWindow : Window
         {
             TxtName.Text = d.Name;
             if (Config.BloodGroups.Contains(d.Blood)) CmbBlood.SelectedItem = d.Blood;
-            if (Config.Positions.Contains(d.Position)) CmbPosition.SelectedItem = d.Position;
+            ApplyPositionOptions(CardOptions.IsCurrentPosition(d.Position) ? d.Position : null);
             TxtUid.Text = d.Uid;
-            RadContractPerm.IsChecked = d.Contract != "Contractual";
-            RadContractContract.IsChecked = d.Contract == "Contractual";
+            // Draft contract: select the matching rule; retired/unknown → default.
+            ApplyContractOptions(CardOptions.IsCurrentContract(d.Contract) ? d.Contract : DefaultContractLabel());
             if (DateOnly.TryParse(d.PrintDate, out var pd))
                 DpPrintDate.SelectedDate = pd.ToDateTime(TimeOnly.MinValue);
             SetBgModeFromTag(d.BgMode);
@@ -962,9 +1104,9 @@ public partial class MainWindow : Window
         {
             TxtName.Clear(); TxtUid.Clear();
             CmbBlood.SelectedItem = "N/A";
+            ApplyPositionOptions(null);
             CmbPosition.SelectedIndex = 0;
-            RadContractPerm.IsChecked = AppSettings.DefaultContract != "Contractual";
-            RadContractContract.IsChecked = AppSettings.DefaultContract == "Contractual";
+            ApplyContractOptions(DefaultContractLabel());
             DpPrintDate.SelectedDate = DefaultPrintDateValue();
             SetBgModeFromTag(AppSettings.DefaultBgMode);
             _photoPath = null; _photoAddedAt = null;
@@ -1156,7 +1298,8 @@ public partial class MainWindow : Window
         CmbContractFilter.SelectedIndex = 0;
         CmbValidityFilter.SelectedIndex = 0;
         CmbIssuedFilter.SelectedIndex = 0;
-        SetContractCombo.SelectedIndex = AppSettings.DefaultContract == "Permanent" ? 1 : 0;
+        PopulateContractFilter();
+        PopulateSetContractCombo();
         SetBgCombo.SelectedIndex = AppSettings.DefaultBgMode switch
         {
             "Model" => 1, "Keep" => 2, _ => 0
@@ -1168,9 +1311,9 @@ public partial class MainWindow : Window
         {
             DpSetPrintDate.SelectedDate = fixedPd.Value.ToDateTime(TimeOnly.MinValue);
         }
-        // New Card: contract + background defaults from Settings
-        RadContractPerm.IsChecked = AppSettings.DefaultContract != "Contractual";
-        RadContractContract.IsChecked = AppSettings.DefaultContract == "Contractual";
+        // New Card: contract + position defaults from Settings/options
+        ApplyPositionOptions(null);
+        ApplyContractOptions(DefaultContractLabel());
         SetBgModeFromTag(AppSettings.DefaultBgMode);
         WirePhotoPanel();
         UpdateApproveButton();
@@ -1184,6 +1327,7 @@ public partial class MainWindow : Window
         UpdateFooterChips();
         UpdateUidStatus();
         RefreshBackupCard();
+        RefreshTemplateSections();
         UpdateSettingsTocVisibility();
     }
 
@@ -1873,6 +2017,309 @@ public partial class MainWindow : Window
         }
     }
 
+    // ---------------- Templates settings section (positions / validity / templates) ----------------
+
+    /// <summary>Records-filter contract combo: "Any" + every known label
+    /// (current rules and retired ones, so old records stay filterable).</summary>
+    private void PopulateContractFilter()
+    {
+        var sel = CmbContractFilter.SelectedItem as ComboBoxItem;
+        var selTag = sel?.Tag as string;
+        CmbContractFilter.Items.Clear();
+        CmbContractFilter.Items.Add(new ComboBoxItem { Content = "Contract: Any", Tag = (string?)null });
+        foreach (var label in CardOptions.Rules.Select(r => r.Label))
+            CmbContractFilter.Items.Add(new ComboBoxItem { Content = label, Tag = label });
+        // Retired labels stay filterable — old records keep the old text.
+        foreach (var r in CardOptions.RetiredContractLabels)
+            if (!CardOptions.Rules.Any(x => string.Equals(x.Label, r, StringComparison.OrdinalIgnoreCase)))
+                CmbContractFilter.Items.Add(new ComboBoxItem { Content = $"{r} (old)", Tag = r });
+        CmbContractFilter.SelectedItem = CmbContractFilter.Items
+            .OfType<ComboBoxItem>().FirstOrDefault(i => (i.Tag as string) == selTag)
+            ?? CmbContractFilter.Items[0];
+    }
+
+    /// <summary>Settings "Contract type" default combo — one item per rule.</summary>
+    private void PopulateSetContractCombo()
+    {
+        var sel = AppSettings.DefaultContract;
+        SetContractCombo.Items.Clear();
+        foreach (var rule in CardOptions.Rules)
+        {
+            SetContractCombo.Items.Add(new ComboBoxItem
+            {
+                Content = $"{rule.Label} — {rule.Months} months",
+                Tag = rule.Label
+            });
+        }
+        var match = SetContractCombo.Items
+            .OfType<ComboBoxItem>()
+            .FirstOrDefault(i => string.Equals(i.Tag as string, sel, StringComparison.OrdinalIgnoreCase));
+        SetContractCombo.SelectedItem = match ?? (SetContractCombo.Items.Count > 0 ? SetContractCombo.Items[0] : null);
+    }
+
+    /// <summary>Rebuilds the Templates section rows (templates, positions,
+    /// validity rules). Called on init and whenever CardOptions changes.</summary>
+    private void RefreshTemplateSections()
+    {
+        BuildTemplateRows();
+        BuildPositionRows();
+        BuildValidityRows();
+    }
+
+    private void BuildTemplateRows()
+    {
+        PnlTemplates.Children.Clear();
+        var activeId = CardOptions.ActiveTemplateId;
+        foreach (var t in CardOptions.Templates)
+        {
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var nameLine = new StackPanel { Orientation = Orientation.Horizontal };
+            nameLine.Children.Add(new TextBlock
+            {
+                Text = t.Name, FontSize = 13, VerticalAlignment = VerticalAlignment.Center
+            });
+            if (t.Id == activeId)
+                nameLine.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(8, 0, 0, 0),
+                    Background = (Brush)FindResource("SecondaryBrush"),
+                    Child = new TextBlock { Text = "In use", FontSize = 10,
+                        Foreground = (Brush)FindResource("SecondaryTextBrush") }
+                });
+            if (t.IsBuiltIn)
+                nameLine.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(8, 0, 0, 0),
+                    Background = (Brush)FindResource("PanelLightBrush"),
+                    BorderBrush = (Brush)FindResource("BorderBrush"), BorderThickness = new Thickness(1),
+                    Child = new TextBlock { Text = "Built-in", FontSize = 10,
+                        Foreground = (Brush)FindResource("MutedBrush") }
+                });
+            info.Children.Add(nameLine);
+            info.Children.Add(new TextBlock
+            {
+                Text = t.IsBuiltIn ? "Ships with the app" : "Custom design (uses default layout for now)",
+                FontSize = 11, Foreground = (Brush)FindResource("MutedBrush")
+            });
+            row.Children.Add(info);
+
+            var btns = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center
+            };
+            if (t.Id != activeId)
+                btns.Children.Add(SettingsMiniButton("Set as default", () => CardOptions.SetActiveTemplate(t.Id)));
+            if (!t.IsBuiltIn)
+            {
+                btns.Children.Add(SettingsMiniButton("Rename", () => RenameTemplatePrompt(t)));
+                btns.Children.Add(SettingsMiniButton("Delete", () => DeleteTemplatePrompt(t), danger: true));
+            }
+            Grid.SetColumn(btns, 1);
+            row.Children.Add(btns);
+            PnlTemplates.Children.Add(row);
+        }
+    }
+
+    private void BuildPositionRows()
+    {
+        PnlPositions.Children.Clear();
+        var positions = CardOptions.Positions.ToList();
+        for (var i = 0; i < positions.Count; i++)
+        {
+            var label = positions[i];
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var box = new TextBox
+            {
+                Text = label, Height = 30, VerticalContentAlignment = VerticalAlignment.Center,
+                ToolTip = "Edit the name — press Enter or leave the field to save"
+            };
+            var original = label;
+            box.KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Enter) { SavePositionRename(box, original); e.Handled = true; }
+            };
+            box.LostFocus += (_, _) => SavePositionRename(box, original);
+            row.Children.Add(box);
+
+            var btns = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(6, 0, 0, 0)
+            };
+            btns.Children.Add(SettingsIconButton("\uF077", "Move up", () =>
+                CardOptions.MovePosition(label, -1), enabled: i > 0));
+            btns.Children.Add(SettingsIconButton("\uF078", "Move down", () =>
+                CardOptions.MovePosition(label, +1), enabled: i < positions.Count - 1));
+            btns.Children.Add(SettingsIconButton("\uF2ED", "Remove", () =>
+                DeletePositionPrompt(label), enabled: positions.Count > 1));
+            Grid.SetColumn(btns, 1);
+            row.Children.Add(btns);
+            PnlPositions.Children.Add(row);
+        }
+    }
+
+    private void BuildValidityRows()
+    {
+        PnlValidityRules.Children.Clear();
+        var rules = CardOptions.Rules;
+        for (var i = 0; i < rules.Count; i++)
+        {
+            var rule = rules[i];
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var nameBox = new TextBox
+            {
+                Text = rule.Label, Height = 30, VerticalContentAlignment = VerticalAlignment.Center,
+                ToolTip = "Contract type name shown on the card"
+            };
+            var monthsBox = new TextBox
+            {
+                Text = rule.Months.ToString(), Width = 90, Height = 30,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                ToolTip = "Validity in months (12 = one year)"
+            };
+            var caption = new TextBlock
+            {
+                FontSize = 11, Foreground = (Brush)FindResource("MutedBrush"),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0),
+                Text = DurationCaption(rule.Months)
+            };
+            nameBox.LostFocus += (_, _) => SaveValidityRule(i, nameBox.Text, monthsBox.Text);
+            monthsBox.LostFocus += (_, _) => SaveValidityRule(i, nameBox.Text, monthsBox.Text);
+            nameBox.KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Enter) { SaveValidityRule(i, nameBox.Text, monthsBox.Text); e.Handled = true; }
+            };
+            monthsBox.KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Enter) { SaveValidityRule(i, nameBox.Text, monthsBox.Text); e.Handled = true; }
+            };
+            row.Children.Add(nameBox);
+            Grid.SetColumn(monthsBox, 1);
+            monthsBox.Margin = new Thickness(8, 0, 0, 0);
+            row.Children.Add(monthsBox);
+            Grid.SetColumn(caption, 2);
+            row.Children.Add(caption);
+            PnlValidityRules.Children.Add(row);
+        }
+        PnlValidityRules.Children.Add(new TextBlock
+        {
+            Text = "Tip: cards already issued keep their printed validity — changes apply to new issues only.",
+            FontSize = 11, Foreground = (Brush)FindResource("MutedBrush"), TextWrapping = TextWrapping.Wrap
+        });
+    }
+
+    private static string DurationCaption(int months)
+    {
+        if (months % 12 == 0) return months == 12 ? "= 1 year" : $"= {months / 12} years";
+        if (months > 12 && months % 12 != 0)
+            return $"= {months / 12} yr {months % 12} mo";
+        return "";
+    }
+
+    private Button SettingsMiniButton(string text, Action onClick, bool danger = false)
+    {
+        var b = new Button
+        {
+            Content = text, Height = 28, Padding = new Thickness(10, 0, 10, 0),
+            Margin = new Thickness(6, 0, 0, 0),
+            Style = (Style)FindResource(danger ? "DestructiveOutlineButton" : "SecondaryButton")
+        };
+        if (danger) b.Foreground = (Brush)FindResource("ErrorBrush");
+        b.Click += (_, _) => onClick();
+        return b;
+    }
+
+    private Button SettingsIconButton(string icon, string tip, Action onClick, bool enabled = true)
+    {
+        var b = new Button
+        {
+            Content = icon, Width = 30, Height = 30, Padding = new Thickness(0),
+            Margin = new Thickness(4, 0, 0, 0),
+            FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 12,
+            Style = (Style)FindResource("SecondaryButton"),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            ToolTip = tip, IsEnabled = enabled
+        };
+        b.Click += (_, _) => onClick();
+        return b;
+    }
+
+    private void SavePositionRename(TextBox box, string original)
+    {
+        var value = (box.Text ?? "").Trim();
+        if (value.Length == 0 || value == original) { box.Text = original; return; }
+        CardOptions.RenamePosition(original, value);
+        if (box.Text != value) box.Text = value;
+    }
+
+    private void SaveValidityRule(int index, string label, string monthsText)
+    {
+        var months = int.TryParse(monthsText, out var m) && m is >= 1 and <= 120
+            ? m : CardOptions.Rules[index].Months;
+        CardOptions.SetValidityRule(index, label, months);
+    }
+
+    private void PositionAdd_Click(object sender, RoutedEventArgs e)
+    {
+        var label = TxtNewPosition.Text.Trim();
+        if (label.Length == 0) return;
+        CardOptions.AddPosition(label);
+        TxtNewPosition.Clear();
+        TxtNewPosition.Focus();
+    }
+
+    private void DeletePositionPrompt(string label)
+    {
+        var r = IDForge.Dialogs.AppDialog.Confirm(this, "Remove position", "Remove position",
+            $"Remove \"{label}\" from the position options?\n\n" +
+            "Cards that already use it keep the old label — it stays valid for them but won't be offered for new cards.",
+            "Remove", destructive: true);
+        if (r) CardOptions.RemovePosition(label);
+    }
+
+    private void RenameTemplatePrompt(CardTemplateEntry t)
+    {
+        var dlg = new IDForge.Dialogs.AppDialog
+        {
+            Owner = this, Title = "Rename template", Heading = "Rename template", Width = 380
+        };
+        var box = new TextBox { Text = t.Name, Width = 280 };
+        var form = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        form.Children.Add(new TextBlock { Text = "Template name" });
+        form.Children.Add(box);
+        dlg.SetBody(form);
+        var ok = dlg.AddButton("Rename", isDefault: true);
+        dlg.AddButton(Messages.CancelLabel, isCancel: true);
+        ok.Click += (_, _) => { CardOptions.RenameTemplate(t.Id, box.Text); dlg.CloseWith(true); };
+        dlg.ShowDialog();
+    }
+
+    private void DeleteTemplatePrompt(CardTemplateEntry t)
+    {
+        var r = IDForge.Dialogs.AppDialog.Confirm(this, "Delete template", "Delete template",
+            $"Delete template \"{t.Name}\"? This can't be undone.", "Delete", destructive: true);
+        if (r) CardOptions.RemoveTemplate(t.Id);
+    }
+
+    private void TemplateAdd_Click(object sender, RoutedEventArgs e)
+    {
+        var name = TxtNewTemplateName.Text.Trim();
+        CardOptions.AddTemplate(name);
+        TxtNewTemplateName.Clear();
+        TxtNewTemplateName.Focus();
+    }
+
     /// <summary>Contents list (S2): scroll the matching section into view.</summary>
     private void TocScroll_Click(object sender, RoutedEventArgs e)
     {
@@ -2063,9 +2510,8 @@ public partial class MainWindow : Window
         TxtName.Text = emp.Name;
         TxtUid.Text = emp.Uid;
         CmbBlood.SelectedItem = emp.BloodGroup;
-        CmbPosition.SelectedItem = emp.Position;
-        RadContractPerm.IsChecked = emp.ContractType == "Permanent";
-        RadContractContract.IsChecked = emp.ContractType != "Permanent";
+        ApplyPositionOptions(emp.Position);
+        ApplyContractOptions(emp.ContractType);
 
         var issue = _svc.Store.LatestIssue(emp.Id);
         // D9/D13: re-issue prefills print date = today; edit-photo-and-card
@@ -2637,7 +3083,7 @@ public partial class MainWindow : Window
         var contract = CmbContractFilter.SelectedItem as ComboBoxItem;
         var validity = CmbValidityFilter.SelectedItem as ComboBoxItem;
         var issued = CmbIssuedFilter.SelectedItem as ComboBoxItem;
-        var contractF = contract?.Content?.ToString() ?? "Any contract";
+        var contractTag = contract?.Tag as string;   // null = "Contract: Any"
         var validityF = validity?.Content?.ToString() ?? "Any validity";
         var issuedF = issued?.Content?.ToString() ?? "Any date";
         var customIssued = issuedF == "Custom…";
@@ -2652,7 +3098,8 @@ public partial class MainWindow : Window
                 emp.Uid.IndexOf(term, StringComparison.OrdinalIgnoreCase) < 0 &&
                 emp.Name.IndexOf(term, StringComparison.OrdinalIgnoreCase) < 0)
                 continue;
-            if (contractF is "Permanent" or "Contractual" && emp.ContractType != contractF)
+            if (!string.IsNullOrEmpty(contractTag)
+                && !string.Equals(emp.ContractType, contractTag, StringComparison.OrdinalIgnoreCase))
                 continue;
             var kind = ValidityKindFor(issue?.ValidUntil, today);
             if (validityF is "Active" or "Expires soon" or "Expired" && kind != validityF)
@@ -3168,8 +3615,24 @@ public partial class MainWindow : Window
         var txtUid = new TextBox { Text = state.Uid, Width = 200, IsReadOnly = true };
         var txtName = new TextBox { Text = state.Name, Width = 200 };
         var cmbBlood = new ComboBox { Width = 200, ItemsSource = Config.BloodGroups, SelectedItem = state.Blood };
-        var cmbPos = new ComboBox { Width = 200, ItemsSource = Config.Positions, SelectedItem = state.Position };
-        var cmbCt = new ComboBox { Width = 200, ItemsSource = Config.ContractTypes, SelectedItem = state.Contract };
+        var cmbPos = new ComboBox
+        {
+            Width = 200,
+            ItemsSource = CardOptions.PositionOptionsFor(state.Position),
+            SelectedItem = state.Position,
+            ToolTip = CardOptions.IsRetiredPosition(state.Position)
+                ? "This position is no longer offered in Settings — kept for this record."
+                : null
+        };
+        var cmbCt = new ComboBox
+        {
+            Width = 200,
+            ItemsSource = CardOptions.ContractOptionsFor(state.Contract),
+            SelectedItem = state.Contract,
+            ToolTip = CardOptions.IsRetiredContract(state.Contract)
+                ? "This contract type is no longer offered in Settings — kept for this record."
+                : null
+        };
         var dp = new DatePicker { SelectedDate = state.PrintDate.ToDateTime(TimeOnly.MinValue), Width = 200 };
         var validLabel = new TextBlock { Margin = new Thickness(0, 4, 0, 0), Foreground = AccentBrush };
 

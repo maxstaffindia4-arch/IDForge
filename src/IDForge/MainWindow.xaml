@@ -847,32 +847,22 @@
                                         <Run Text="Contract type"/><Run Text=" *"
                                             Foreground="{StaticResource ErrorBrush}"/>
                                     </TextBlock>
-                                    <Border Background="{StaticResource PanelBrush}"
+                                    <Border x:Name="PnlContractBox" Background="{StaticResource PanelBrush}"
                                             BorderBrush="{StaticResource BorderBrush}"
                                             BorderThickness="1" CornerRadius="4" Padding="4">
-                                        <UniformGrid Columns="2">
-                                            <RadioButton x:Name="RadContractPerm" GroupName="Contract"
-                                                         Style="{StaticResource SegOption}" IsChecked="True"
-                                                         Checked="Field_Changed">
-                                                <StackPanel>
-                                                    <TextBlock Text="Permanent" FontSize="13"
-                                                               FontWeight="Medium"/>
-                                                    <TextBlock Text="Valid 12 months" FontSize="11"
-                                                               Foreground="{StaticResource MutedBrush}"/>
-                                                </StackPanel>
-                                            </RadioButton>
-                                            <RadioButton x:Name="RadContractContract" GroupName="Contract"
+                                        <UniformGrid x:Name="PnlContractGrid" Columns="2">
+                                            <RadioButton x:Name="RadContractA" GroupName="Contract"
                                                          Style="{StaticResource SegOption}"
-                                                         Checked="Field_Changed">
-                                                <StackPanel>
-                                                    <TextBlock Text="Contractual" FontSize="13"
-                                                               FontWeight="Medium"/>
-                                                    <TextBlock Text="Valid 6 months" FontSize="11"
-                                                               Foreground="{StaticResource MutedBrush}"/>
-                                                </StackPanel>
-                                            </RadioButton>
+                                                         Checked="Field_Changed"/>
+                                            <RadioButton x:Name="RadContractB" GroupName="Contract"
+                                                         Style="{StaticResource SegOption}"
+                                                         Checked="Field_Changed"/>
                                         </UniformGrid>
                                     </Border>
+                                    <TextBlock x:Name="TxtContractLegacy" FontSize="11"
+                                               Foreground="{StaticResource MutedBrush}"
+                                               TextWrapping="Wrap" Margin="0,4,0,0"
+                                               Visibility="Collapsed"/>
 
                                     <!-- Validity box (§5.3) -->
                                     <Border Margin="0,16,0,0" Background="{StaticResource PanelLightBrush}"
@@ -1604,7 +1594,7 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Grid>
-                                            <ComboBox ItemsSource="{Binding Source={x:Static core:Config.Positions}}"
+                                            <ComboBox ItemsSource="{Binding PositionOptions}"
                                                       SelectedItem="{Binding Position, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                       BorderThickness="0" Background="Transparent"
                                                       DropDownClosed="BatchCellCombo_Closed"/>
@@ -1621,7 +1611,7 @@
                             <DataGridTemplateColumn Header="Contract" Width="146">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <ComboBox ItemsSource="{Binding Source={x:Static core:Config.ContractTypes}}"
+                                        <ComboBox ItemsSource="{Binding ContractOptions}"
                                                   SelectedItem="{Binding Contract, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                   BorderThickness="0" Background="Transparent"
                                                   DropDownClosed="BatchCellCombo_Closed"/>
@@ -2325,6 +2315,11 @@
                                 </Button>
                                 <Button Style="{StaticResource TocItemButton}"
                                         Click="TocScroll_Click"
+                                        Tag="SecTemplates">
+                                    <TextBlock Text="Templates"/>
+                                </Button>
+                                <Button Style="{StaticResource TocItemButton}"
+                                        Click="TocScroll_Click"
                                         Tag="SecBackup">
                                     <TextBlock Text="Backup &amp; restore"/>
                                 </Button>
@@ -2491,7 +2486,76 @@
                                 </Grid>
                             </Border>
 
-                            <!-- 3.4 Backup and restore -->
+                            <!-- 3.4 Templates & card options -->
+                            <TextBlock x:Name="SecTemplates" Text="Templates" FontSize="14"
+                                       FontWeight="SemiBold" Margin="0,20,0,8"/>
+
+                            <!-- Card templates -->
+                            <Border Background="{StaticResource WhiteBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                    CornerRadius="6" Padding="16">
+                                <StackPanel>
+                                    <TextBlock Text="Card templates" FontSize="13" FontWeight="Medium"/>
+                                    <TextBlock Text="The design used for every issued card. The card designer is coming soon — new templates currently reuse the default design."
+                                               FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                               TextWrapping="Wrap" Margin="0,2,0,10"/>
+                                    <StackPanel x:Name="PnlTemplates"/>
+                                    <Grid Margin="0,10,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="TxtNewTemplateName" Grid.Column="0" Height="30"
+                                                 VerticalContentAlignment="Center"
+                                                 AutomationProperties.Name="New template name"/>
+                                        <Button Grid.Column="1" Content="Add template" Height="30"
+                                                Style="{StaticResource SecondaryButton}"
+                                                Padding="12,0" Margin="8,0,0,0"
+                                                Click="TemplateAdd_Click"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Position options -->
+                            <Border Background="{StaticResource WhiteBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                    CornerRadius="6" Padding="16" Margin="0,12,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Position options" FontSize="13" FontWeight="Medium"/>
+                                    <TextBlock Text="The choices in the Position dropdown. Renaming or removing an option keeps it available for cards that already use it."
+                                               FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                               TextWrapping="Wrap" Margin="0,2,0,10"/>
+                                    <StackPanel x:Name="PnlPositions"/>
+                                    <Grid Margin="0,10,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="TxtNewPosition" Grid.Column="0" Height="30"
+                                                 VerticalContentAlignment="Center"
+                                                 AutomationProperties.Name="New position name"/>
+                                        <Button Grid.Column="1" Content="Add position" Height="30"
+                                                Style="{StaticResource SecondaryButton}"
+                                                Padding="12,0" Margin="8,0,0,0"
+                                                Click="PositionAdd_Click"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Validity options -->
+                            <Border Background="{StaticResource WhiteBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                    CornerRadius="6" Padding="16" Margin="0,12,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Validity options" FontSize="13" FontWeight="Medium"/>
+                                    <TextBlock Text="The two contract types and how long each card stays valid, in months (12 = one year). Renaming keeps the old label available for cards that already use it."
+                                               FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                               TextWrapping="Wrap" Margin="0,2,0,10"/>
+                                    <StackPanel x:Name="PnlValidityRules"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 3.5 Backup and restore -->
                             <TextBlock x:Name="SecBackup" Text="Backup &amp; restore" FontSize="14"
                                        FontWeight="SemiBold" Margin="0,20,0,8"/>
                             <Border Background="{StaticResource WhiteBrush}"

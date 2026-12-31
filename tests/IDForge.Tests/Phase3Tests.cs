@@ -58,7 +58,7 @@ public class Phase3Tests
                     Assert.Equal("12345678", Txt(main, "TxtUid").Text);
                     Assert.Equal("Manager", Cmb(main, "CmbPosition").SelectedItem);
                     Assert.Equal("B+", Cmb(main, "CmbBlood").SelectedItem);
-                    Assert.True(Rad(main, "RadContractContract").IsChecked == true);
+                    Assert.True(Rad(main, "RadContractB").IsChecked == true);
                     Assert.Equal(new DateTime(2025, 8, 31),
                         Dp(main, "DpPrintDate").SelectedDate!.Value.Date);
                     main.GetNudge(out var zoom, out var x, out var y);
@@ -145,12 +145,12 @@ public class Phase3Tests
                         .Select(i => (i as System.Windows.Documents.Run)?.Text ?? ""));
                 var validity = Validity;
 
-                Rad(main, "RadContractPerm").IsChecked = true;
+                Rad(main, "RadContractA").IsChecked = true;
                 Assert.Equal("Card will be valid until 31/08/2026 · 12 months from print date",
                     validity(), ignoreCase: false, ignoreLineEndingDifferences: false,
                     ignoreWhiteSpaceDifferences: true);
 
-                Rad(main, "RadContractContract").IsChecked = true;
+                Rad(main, "RadContractB").IsChecked = true;
                 // 31 Aug + 6 months clamps to 28 Feb 2026 (2026 is not a leap year).
                 Assert.Equal("Card will be valid until 28/02/2026 · 6 months from print date",
                     validity(), ignoreCase: false, ignoreLineEndingDifferences: false,

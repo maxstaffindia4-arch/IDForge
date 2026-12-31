@@ -62,8 +62,9 @@ public static class BatchValidator
         if (!Uid.IsValid(uid)) return "UID must be 4-15 letters or digits";
         if (string.IsNullOrWhiteSpace(r.Name) || r.Name.Trim().Length < 2) return "name required";
         if (!Config.BloodGroups.Contains(r.Blood)) return "bad blood group";
-        if (!Config.Positions.Contains(r.Position)) return "bad position";
-        if (!Config.ContractTypes.Contains(r.Contract)) return "bad contract type";
+        // Current options plus retired labels — old exports/CSVs keep working.
+        if (!CardOptions.IsKnownPosition(r.Position)) return "bad position";
+        if (!CardOptions.IsKnownContract(r.Contract)) return "bad contract type";
         var dateText = string.IsNullOrWhiteSpace(r.PrintDateText)
             ? Validity.TodayInDhaka().ToString("yyyy-MM-dd") : r.PrintDateText;
         if (!DateOnly.TryParse(dateText, out _)) return "bad print date";

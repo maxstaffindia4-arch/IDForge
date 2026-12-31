@@ -431,8 +431,7 @@
 
                             <TextBlock Text="Position" Style="{StaticResource FieldLabel}" Margin="0,10,0,0"/>
                             <ComboBox x:Name="CmbPosition" Style="{StaticResource InputComboBox}"
-                                      SelectionChanged="Field_Changed"
-                                      ItemsSource="{Binding Source={x:Static core:Config.Positions}}"/>
+                                      SelectionChanged="Field_Changed"/>
                             <TextBlock x:Name="ErrPosition" Foreground="{StaticResource ErrorBrush}" FontSize="11" TextWrapping="Wrap"/>
 
                             <!-- Employee ID with Blood beside it (R16) -->
@@ -466,8 +465,7 @@
                                 <StackPanel Grid.Column="0">
                                     <TextBlock Text="Contract" Style="{StaticResource FieldLabel}"/>
                                     <ComboBox x:Name="CmbContract" Style="{StaticResource InputComboBox}"
-                                              SelectionChanged="Field_Changed"
-                                              ItemsSource="{Binding Source={x:Static core:Config.ContractTypes}}"/>
+                                              SelectionChanged="Field_Changed"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="Print date" Style="{StaticResource FieldLabel}"/>

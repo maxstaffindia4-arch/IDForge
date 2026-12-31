@@ -1,5 +1,36 @@
 # Changelog
 
+## v1.5.0 — 2026-12-31
+
+### Added
+- **Templates settings section** — Settings → Templates is a new home for
+  card-design and card-option management:
+  - *Card templates* — lists templates (built-in **Default** for now, with
+    the card designer coming later); supports rename, set-as-default, and
+    delete for user-added templates.
+  - *Position options* — add, rename, remove, and reorder the position
+    values offered on new cards.
+  - *Validity options* — rename the two contract types and set each one's
+    duration in months (e.g. `12` = one year); durations show an
+    approximate years caption.
+
+### Changed
+- **Card options are now user-editable** — positions, the two validity
+  rules, and templates moved from compile-time constants into a persisted
+  store (`card-options.json`). Every dropdown, validator, batch import, and
+  the card renderer reads the live lists, so changes apply immediately.
+- **Contract type in the new-card form** is now driven by the validity
+  rules instead of fixed labels.
+
+### Fixed
+- **Retired option values keep working** — renaming or removing a position
+  or contract label no longer strands old records: existing cards keep
+  their original text, re-issue still computes validity from the old
+  duration, and the card form locks the affected dropdown (position combo
+  or contract radios) with an explanatory hint instead of silently
+  rewriting the card. Re-adding the same label restores it as a current
+  option.
+
 ## v1.4.0 — 2026-12-15
 
 ### Added

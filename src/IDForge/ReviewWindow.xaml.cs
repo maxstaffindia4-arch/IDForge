@@ -351,7 +351,11 @@ public partial class ReviewWindow : Window
             TxtName.Text = row.Name;
             TxtUid.Text = row.Uid;
             CmbBlood.SelectedItem = row.Blood;
+            // Options come from CardOptions; a retired stored value is appended
+            // so the row keeps its old label instead of showing blank.
+            CmbPosition.ItemsSource = CardOptions.PositionOptionsFor(row.Position);
             CmbPosition.SelectedItem = row.Position;
+            CmbContract.ItemsSource = CardOptions.ContractOptionsFor(row.Contract);
             CmbContract.SelectedItem = row.Contract;
             if (DateOnly.TryParse(row.PrintDateText, out var pd))
                 DpPrintDate.SelectedDate = pd.ToDateTime(TimeOnly.MinValue);
@@ -502,7 +506,8 @@ public partial class ReviewWindow : Window
         _current.Uid = Core.Uid.Normalize(TxtUid.Text) ?? TxtUid.Text.Trim();
         _current.Blood = CmbBlood.SelectedItem as string ?? "N/A";
         _current.Position = CmbPosition.SelectedItem as string ?? "";
-        _current.Contract = CmbContract.SelectedItem as string ?? "Permanent";
+        _current.Contract = CmbContract.SelectedItem as string
+            ?? CardOptions.Rules.FirstOrDefault()?.Label ?? "Permanent";
         _current.PrintDateText = DpPrintDate.SelectedDate is DateTime dt
             ? DateOnly.FromDateTime(dt).ToString("yyyy-MM-dd")
             : Validity.TodayInDhaka().ToString("yyyy-MM-dd");

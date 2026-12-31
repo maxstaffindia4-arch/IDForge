@@ -20,7 +20,8 @@ public sealed class BatchRow : INotifyPropertyChanged
     public long SessionId { get; set; }
 
     private string _uid = "", _name = "", _blood = "N/A", _position = "",
-        _contract = "Permanent", _printDateText = Validity.TodayInDhaka().ToString("yyyy-MM-dd"),
+        _contract = CardOptions.Rules.Count > 0 ? CardOptions.Rules[0].Label : "Permanent",
+        _printDateText = Validity.TodayInDhaka().ToString("yyyy-MM-dd"),
         _status = "Draft", _error = "", _message = "", _cardType = "New card",
         _replacesText = "";
     private int _rowNumber;
@@ -40,10 +41,14 @@ public sealed class BatchRow : INotifyPropertyChanged
     /// <summary>"8 / 15" digit counter under the Employee ID input (I-B).</summary>
     public string UidCounterText => $"{_uid.Length} / {Core.Uid.MaxLength}";
     public string Blood { get => _blood; set => Set(ref _blood, value); }
-    public string Position { get => _position; set { Set(ref _position, value); OnPropertyChanged(nameof(PositionEmpty)); } }
+    public string Position { get => _position; set { Set(ref _position, value); OnPropertyChanged(nameof(PositionEmpty)); OnPropertyChanged(nameof(PositionOptions)); } }
     /// <summary>True when no position is chosen — drives the "Choose position" placeholder.</summary>
     public bool PositionEmpty => string.IsNullOrWhiteSpace(_position);
-    public string Contract { get => _contract; set => Set(ref _contract, value); }
+    /// <summary>Combo items: current positions, plus this row's value when it is a retired label.</summary>
+    public IEnumerable<string> PositionOptions => CardOptions.PositionOptionsFor(_position);
+    public string Contract { get => _contract; set { Set(ref _contract, value); OnPropertyChanged(nameof(ContractOptions)); } }
+    /// <summary>Combo items: current validity rules, plus this row's value when retired.</summary>
+    public IEnumerable<string> ContractOptions => CardOptions.ContractOptionsFor(_contract);
     public string PrintDateText { get => _printDateText; set { Set(ref _printDateText, value); OnPropertyChanged(nameof(PrintDateDisplay)); } }
     /// <summary>Print date as shown in the grid (dd/MM/yyyy); the stored value stays ISO.</summary>
     public string PrintDateDisplay
